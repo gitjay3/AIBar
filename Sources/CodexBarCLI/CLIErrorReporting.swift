@@ -12,6 +12,18 @@ struct ProviderErrorPayload: Encodable, Sendable {
     let code: Int32
     let message: String
     let kind: CLIErrorKind?
+    let reason: Reason?
+
+    enum Reason: String, Encodable, Sendable {
+        case rateLimited
+    }
+
+    init(code: Int32, message: String, kind: CLIErrorKind?, reason: Reason? = nil) {
+        self.code = code
+        self.message = message
+        self.kind = kind
+        self.reason = reason
+    }
 }
 
 extension CodexBarCLI {
@@ -19,7 +31,8 @@ extension CodexBarCLI {
         ProviderErrorPayload(
             code: self.mapError(error).rawValue,
             message: error.localizedDescription,
-            kind: kind)
+            kind: kind,
+            reason: ClaudeUsageError.isClaudeOAuthUsageRateLimit(error) ? .rateLimited : nil)
     }
 
     static func makeErrorPayload(code: ExitCode, message: String, kind: CLIErrorKind? = nil) -> ProviderErrorPayload {

@@ -133,7 +133,8 @@ enum DashboardSnapshotBuilder {
             ProviderErrorPayload(
                 code: $0.code,
                 message: accountPayloads != nil && identityMode != .full ? "Account usage unavailable" : $0.message,
-                kind: $0.kind)
+                kind: $0.kind,
+                reason: $0.reason)
         }
         let collectedAccounts = accountPayloads?.enumerated().compactMap { index, payload in
             self.makeUsageAccount(payload, identityMode: identityMode, number: index + 1)

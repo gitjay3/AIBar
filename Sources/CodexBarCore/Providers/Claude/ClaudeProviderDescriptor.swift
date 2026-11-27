@@ -324,7 +324,12 @@ public enum ClaudeProviderDescriptor {
         let plan = ClaudeSourcePlanner.resolve(input: planningInput)
         let webEnrichmentAccess = Self.webEnrichmentAccess(context: context)
 
-        return plan.orderedSteps.map { step in
+        return plan.orderedSteps.compactMap { step in
+            #if os(Windows)
+            // The interactive usage probe requires a PTY. An automatic fallback to it would
+            // replace the error from a supported source with an unsupported-platform error.
+            if step.dataSource == .cli, context.sourceMode != .cli { return nil }
+            #endif
             let strategy: any ProviderFetchStrategy = switch step.dataSource {
             case .api:
                 ClaudeAdminAPIFetchStrategy()

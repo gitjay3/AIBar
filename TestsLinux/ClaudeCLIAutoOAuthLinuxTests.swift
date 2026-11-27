@@ -1,4 +1,4 @@
-#if os(Linux)
+#if os(Linux) || os(Windows)
 import Foundation
 import Testing
 @testable import CodexBarCore
@@ -20,6 +20,17 @@ struct ClaudeCLIAutoOAuthLinuxTests {
             browserDetection: browserDetection)
     }
 
+    #if os(Windows)
+    @Test
+    func `Windows CLI auto skips the unsupported Claude PTY fallback`() async {
+        let pipeline = ProviderDescriptorRegistry.descriptor(for: .claude).fetchPlan.pipeline
+        let auto = await pipeline.resolveStrategies(self.makeContext(sourceMode: .auto)).map(\.id)
+        #expect(auto.contains("claude.oauth"))
+        #expect(!auto.contains("claude.cli"))
+        let explicitCLI = await pipeline.resolveStrategies(self.makeContext(sourceMode: .cli)).map(\.id)
+        #expect(explicitCLI == ["claude.cli"])
+    }
+    #else
     @Test
     func `CLI auto tries OAuth before the Claude CLI PTY fallback off macOS`() async {
         // Without browser cookies, CLI Auto used to jump straight to the PTY fallback, which boots a full
@@ -40,6 +51,7 @@ struct ClaudeCLIAutoOAuthLinuxTests {
             #expect(oauthIndex < cliIndex)
         }
     }
+    #endif
 
     @Test
     func `CLI auto OAuth failure falls back to the next strategy`() {

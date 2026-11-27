@@ -20,9 +20,23 @@
 #include <QQuickStyle>
 #include <QStandardPaths>
 #include <QSystemTrayIcon>
+#include <QThread>
+#include <QTranslator>
+#include <QLocale>
+#include <QWindow>
+#ifdef Q_OS_WIN
+#include <QCursor>
+#include <QScreen>
+#define NOMINMAX
+#include <windows.h>
+#include <dwmapi.h>
+#endif
+#include <algorithm>
 #include <cstdio>
 #include <memory>
+#ifndef Q_OS_WIN
 #include <unistd.h>
+#endif
 
 static QByteArray request(const QString &socketPath, const QJsonObject &message) {
     QLocalSocket socket;
@@ -58,7 +72,12 @@ int main(int argc, char **argv) {
     parser.addOption(QCommandLineOption("cli", "CodexBar CLI executable for a new instance", "path"));
     parser.addOption(QCommandLineOption("with-spending", "With --snapshot, refresh local spending when its cache is stale"));
     parser.process(*application);
+#ifdef Q_OS_WIN
+    // Like the macOS menu bar app, a plain launch only adds the tray icon; clicking it opens the dropdown.
+    QString command = "background";
+#else
     QString command = "usage";
+#endif
     for (const auto &name : {"background", "usage", "quick-view", "settings", "spending", "refresh", "snapshot", "quit", "configure", "autostart"})
         if (parser.isSet(name)) command = name;
     const bool clientOnly = QStringList{"snapshot", "refresh", "quit", "configure", "autostart"}.contains(command);
@@ -75,6 +94,13 @@ int main(int argc, char **argv) {
         }
         message["settings"] = document.object();
     }
+#ifdef Q_OS_WIN
+    // RuntimeLocation is the home folder on Windows; keep the lock under %LOCALAPPDATA%, which only this user can
+    // write. The IPC endpoint is a named pipe: pipe names are machine-wide, so include the account name.
+    const auto runtime = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + "/codexbar-desktop";
+    if (!QDir().mkpath(runtime)) { std::fputs("Cannot create a private runtime directory\n", stderr); return 1; }
+    const auto socketPath = "codexbar-desktop-" + qEnvironmentVariable("USERNAME").toLower();
+#else
     QString runtime = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
     if (runtime.isEmpty()) runtime = QDir::tempPath() + "/codexbar-" + QString::number(getuid());
     runtime += "/codexbar-linux";
@@ -83,6 +109,7 @@ int main(int argc, char **argv) {
     }
     QFile::setPermissions(runtime, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
     const auto socketPath = runtime + "/desktop.sock";
+#endif
     auto reply = request(socketPath, message);
     if (!reply.isEmpty()) {
         std::fwrite(reply.constData(), 1, reply.size(), stdout);
@@ -93,7 +120,7 @@ int main(int argc, char **argv) {
     if (!lock.tryLock(0)) {
         // Another launch may still be loading QML. Never remove its live socket.
         for (int attempt = 0; attempt < 10 && reply.isEmpty(); ++attempt) {
-            usleep(100000); reply = request(socketPath, message);
+            QThread::msleep(100); reply = request(socketPath, message);
         }
         if (reply.isEmpty()) { std::fputs("CodexBar is already starting; retry shortly\n", stderr); return 1; }
         return 0;
@@ -105,7 +132,12 @@ int main(int argc, char **argv) {
     app.setDesktopFileName("com.steipete.CodexBar");
     app.setQuitOnLastWindowClosed(false);
     app.setWindowIcon(QIcon(":/icon.svg"));
+#ifdef Q_OS_WIN
+    // Windows 11 look (Qt 6.8+); the Linux build keeps Fusion so tiled desktops render consistently.
+    QQuickStyle::setStyle("FluentWinUI3");
+#else
     QQuickStyle::setStyle("Fusion");
+#endif
     DesktopController controller(cli);
     if (!controller.listen(socketPath)) { std::fputs("Cannot start local IPC\n", stderr); return 1; }
     QPalette systemPalette = app.palette();
@@ -143,6 +175,23 @@ int main(int argc, char **argv) {
     QObject::connect(&controller, &DesktopController::settingsChanged, &app, updateTheme);
     themeTimer.start(10000); updateTheme();
     QQmlApplicationEngine engine;
+    // Language: "system" follows the Windows/desktop locale; English is the source language.
+    QTranslator translator;
+    QString appliedLanguage;
+    auto applyLanguage = [&] {
+        auto language = controller.settings().value("language").toString();
+        if (language == "system") language = QLocale::system().name().section('_', 0, 0);
+        if (language == appliedLanguage) return;
+        const bool initial = appliedLanguage.isEmpty();
+        appliedLanguage = language;
+        QCoreApplication::removeTranslator(&translator);
+        if (language != "en" && translator.load(":/i18n/qml_" + language)) QCoreApplication::installTranslator(&translator);
+        engine.retranslate();
+        // Usage rows are labeled in the controller's JS engine; rebuild them in the new language.
+        if (!initial) controller.refresh();
+    };
+    applyLanguage();
+    QObject::connect(&controller, &DesktopController::settingsChanged, &app, applyLanguage);
     engine.addImageProvider("provider-icon", new ProviderIconProvider);
     QObject::connect(&engine, &QQmlApplicationEngine::quit, &app, &QCoreApplication::quit);
     engine.rootContext()->setContextProperty("desktop", &controller);
@@ -150,17 +199,75 @@ int main(int argc, char **argv) {
     if (engine.rootObjects().isEmpty()) return 1;
     QSystemTrayIcon tray(QIcon(":/icon.svg"));
     QMenu menu;
+#ifndef Q_OS_WIN // On Windows a left click opens the dropdown, which already shows usage.
     menu.addAction("Quick View", &controller, [&controller] { controller.showWindow("quick-view"); });
     menu.addAction("Usage & Spend…", &controller, [&controller] { controller.showWindow("usage"); });
-    menu.addAction("Settings…", &controller, [&controller] { controller.showWindow("settings"); });
+#endif
+    auto *settingsAction = menu.addAction(QString(), &controller, [&controller] { controller.showWindow("settings"); });
     menu.addSeparator();
-    menu.addAction("Refresh", &controller, [&controller] { controller.refresh(); controller.refreshCosts(); });
-    menu.addAction("Quit CodexBar", &app, &QCoreApplication::quit);
+    auto *refreshAction = menu.addAction(QString(), &controller, [&controller] { controller.refresh(); controller.refreshCosts(); });
+    auto *quitAction = menu.addAction(QString(), &app, &QCoreApplication::quit);
+    auto retranslateTray = [settingsAction, refreshAction, quitAction] {
+        settingsAction->setText(QCoreApplication::translate("Tray", "Settings…"));
+        refreshAction->setText(QCoreApplication::translate("Tray", "Refresh"));
+        quitAction->setText(QCoreApplication::translate("Tray", "Quit CodexBar"));
+    };
+    retranslateTray();
+    // Connected after applyLanguage, so the new translator is installed first.
+    QObject::connect(&controller, &DesktopController::settingsChanged, &menu, retranslateTray);
     tray.setContextMenu(&menu);
+    QObject::connect(&controller, &DesktopController::notificationRequested, &tray,
+        [&tray](const QString &title, const QString &body) { tray.showMessage(title, body, QSystemTrayIcon::Information, 8000); });
+#ifdef Q_OS_WIN
+    // Windows: the Quick View acts as a dropdown anchored to the tray icon, hidden again on focus loss.
+    auto *dropdown = qobject_cast<QWindow *>(engine.rootObjects().first()->property("quickView").value<QObject *>());
+    if (!dropdown) return 1;
+    dropdown->setFlags(Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
+    // Rounded corners like system flyouts (Windows 11 build 22000+; ignored on Windows 10).
+    const DWM_WINDOW_CORNER_PREFERENCE corners = DWMWCP_ROUND;
+    DwmSetWindowAttribute(reinterpret_cast<HWND>(dropdown->winId()), DWMWA_WINDOW_CORNER_PREFERENCE, &corners, sizeof corners);
+    QElapsedTimer sinceAutoHide;
+    auto placeDropdown = [&tray, dropdown] {
+        auto anchor = tray.geometry();
+        if (anchor.isEmpty()) anchor = QRect(QCursor::pos(), QSize(1, 1));
+        auto *screen = QGuiApplication::screenAt(anchor.center());
+        if (!screen) screen = QGuiApplication::primaryScreen();
+        const auto bounds = screen->availableGeometry();
+        const int margin = 8;
+        const auto size = dropdown->frameGeometry().size();
+        const int x = std::clamp(anchor.center().x() - size.width() / 2, bounds.left() + margin,
+            std::max(bounds.left() + margin, bounds.right() - size.width() - margin));
+        // The taskbar can sit on any edge; open toward the screen's interior.
+        const int y = anchor.center().y() > bounds.center().y() ? bounds.bottom() - size.height() - margin
+                                                                 : bounds.top() + margin;
+        dropdown->setFramePosition({x, y});
+    };
+    QObject::connect(dropdown, &QWindow::activeChanged, dropdown, [dropdown, &sinceAutoHide] {
+        if (!dropdown->isActive() && dropdown->isVisible() && !dropdown->property("pinned").toBool()) {
+            dropdown->hide();
+            sinceAutoHide.start();
+        }
+    });
+    QObject::connect(dropdown, &QWindow::heightChanged, dropdown, [dropdown, placeDropdown] {
+        if (dropdown->isVisible() && !dropdown->property("pinned").toBool()) placeDropdown();
+    });
+    QObject::connect(&tray, &QSystemTrayIcon::activated, &controller,
+        [&controller, dropdown, placeDropdown, &sinceAutoHide](QSystemTrayIcon::ActivationReason reason) {
+            if (reason != QSystemTrayIcon::Trigger) return;
+            // Clicking the icon first deactivates an open dropdown; do not reopen it in the same click.
+            if (dropdown->isVisible() || (sinceAutoHide.isValid() && sinceAutoHide.elapsed() < 300)) {
+                dropdown->hide();
+                return;
+            }
+            controller.showWindow("quick-view");
+            placeDropdown();
+        });
+#else
     QObject::connect(&tray, &QSystemTrayIcon::activated, &controller, [&controller](QSystemTrayIcon::ActivationReason reason) {
         if (reason == QSystemTrayIcon::Trigger || reason == QSystemTrayIcon::DoubleClick)
             controller.showWindow(controller.settings().value("compactQuickView").toBool() ? "quick-view" : "usage");
     });
+#endif
     auto updateTray = [&] {
         tray.setVisible(!noTray && controller.settings().value("showTray").toBool());
         tray.setToolTip("CodexBar · " + (controller.summary().isEmpty() ? "Usage unavailable" : controller.summary()) +

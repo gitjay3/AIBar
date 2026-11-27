@@ -32,8 +32,8 @@ function ordinaryGeminiQuota(extra) {
 
 // Duration name for a reported cadence; empty when the provider omits window metadata.
 function cadenceLabel(minutes) {
-    if (minutes >= 1440) return (minutes / 1440) + " day";
-    return minutes > 0 ? (minutes / 60) + " hour" : "";
+    if (minutes >= 1440) return qsTr("%1 day").arg(minutes / 1440);
+    return minutes > 0 ? qsTr("%1 hour").arg(minutes / 60) : "";
 }
 
 function rows(text, showIdentity) {
@@ -70,11 +70,11 @@ function rows(text, showIdentity) {
             if (copy) represented.push(copy);
             var suppliedLabel = entry.rateWindowLabels && entry.rateWindowLabels[key];
             var safeLabel = typeof suppliedLabel === "string" ? displayText(suppliedLabel, false).trim() : "";
-            var label = (copy && displayText(copy.title, false).trim()) ||
-                cadenceLabel(window.windowMinutes) || safeLabel || ["Session", "Weekly", "Additional"][index];
+            var label = (copy && displayText(copy.title, false).trim()) || windowLabel(safeLabel) ||
+                cadenceLabel(window.windowMinutes) || [qsTr("Session"), qsTr("Weekly"), qsTr("Additional")][index];
             var pace = entry.pace && entry.pace[key] ? entry.pace[key] : null;
             windows.push({key: copy ? "extra:" + copy.id : key, label: label, minutes: number(window.windowMinutes),
-                remaining: left, resetsAt: window.resetsAt || "", pace: pace ? String(pace.summary || "") : "",
+                remaining: left, resetsAt: window.resetsAt || "", pace: pace ? paceText(pace, key) : "",
                 paceExpected: pace ? number(pace.expectedUsedPercent) : null,
                 paceDelta: pace ? number(pace.deltaPercent) : null});
         });
@@ -86,7 +86,7 @@ function rows(text, showIdentity) {
             // These labels are exported over IPC, whose contract excludes account identity,
             // so a provider-supplied title is redacted whatever the display preference says.
             var label = displayText(extra.title, false).trim() ||
-                cadenceLabel(scopedWindow.windowMinutes) || "Additional";
+                cadenceLabel(scopedWindow.windowMinutes) || qsTr("Additional");
             windows.push({key: "extra:" + extra.id, label: label, minutes: number(scopedWindow.windowMinutes),
                 remaining: remaining(scopedWindow), resetsAt: scopedWindow.resetsAt || "", pace: "",
                 paceExpected: null, paceDelta: null, scoped: true});
@@ -97,7 +97,10 @@ function rows(text, showIdentity) {
             accountLabel: showIdentity ? String(identity.accountEmail || usage.accountEmail || "") : "",
             accountNumber: entryIndex + 1,
             plan: displayText(identity.loginMethod || usage.loginMethod, false),
-            status: entry.status ? displayText(entry.status.description || entry.status.indicator || "Unknown", false) : "",
+            status: entry.status ? statusText(entry.status.indicator) : "",
+            statusAffected: entry.status && Array.isArray(entry.status.affectedComponents) ?
+                entry.status.affectedComponents.slice(0, 4).map(function(name) { return displayText(name, false); }) : [],
+            statusUrl: entry.status && /^https:\/\//.test(String(entry.status.url || "")) ? String(entry.status.url) : "",
             statusLevel: entry.status ? String(entry.status.indicator || "unknown") : "unknown",
             details: Array.isArray(usage.details) ? usage.details.slice(0, 8).map(function(section) {
                 return {title: String(section.title || ""), rows: (section.rows || []).slice(0, 24).map(function(row) {
@@ -111,15 +114,25 @@ function rows(text, showIdentity) {
             credits: entry.credits && typeof entry.credits.remaining === "number" ? entry.credits.remaining : null,
             extraUsage: providerCost(usage.providerCost),
             resetCredits: resetCredits(entry.resetCredits),
-            error: entry.error ? "Usage unavailable. Check this provider’s CodexBar login/configuration." :
-                windows.length ? "" : "No quota windows reported."
+            error: entry.error ? usageError(entry.error) :
+                windows.length ? "" : qsTr("No quota windows reported.")
         };
     });
 }
 
+function usageError(error) {
+    // CLI error messages can contain account details or paths. Only use its structured error codes.
+    if (error.kind === "config") return qsTr("CodexBar could not load its CLI configuration.");
+    if (error.kind === "args") return qsTr("Check the provider and data source in Settings, then refresh.");
+    if (error.reason === "rateLimited") return qsTr("The provider is limiting usage requests. Wait a few minutes before refreshing.");
+    if (error.code === 2) return qsTr("The provider CLI was not found. Install it and try again.");
+    if (error.code === 4) return qsTr("The usage request timed out. Check your connection and refresh.");
+    return qsTr("Usage unavailable. Check this provider’s CodexBar login/configuration.");
+}
+
 function command(settings) {
     var provider = String(settings.provider || "codex");
-    var args = ["timeout", "--kill-after=5", "60", String(settings.executable || "codexbar"),
+    var args = [String(settings.executable || "codexbar"),
         "usage", "--format", "json", "--json-only"];
     if (provider !== "enabled") args.push("--provider", provider);
     var source = String(settings.source || "auto");
@@ -163,7 +176,7 @@ function providerCost(value) {
 
 function number(value) { return typeof value === "number" && isFinite(value) ? value : null; }
 
-function money(value) { return number(value) === null ? "Unavailable" : "$" + value.toFixed(2); }
+function money(value) { return number(value) === null ? qsTr("Unavailable") : "$" + value.toFixed(2); }
 
 function count(value) {
     if (number(value) === null) return "—";
@@ -181,7 +194,7 @@ function count(value) {
 }
 
 function provenance(value) {
-    return {listPriceEstimate: "List-price estimate", actual: "Reported cost", unknown: "Cost source unavailable"}[value] || value;
+    return {listPriceEstimate: qsTr("List-price estimate"), actual: qsTr("Reported cost"), unknown: qsTr("Cost source unavailable")}[value] || value;
 }
 
 function costs(text, today) {
@@ -200,9 +213,9 @@ function costs(text, today) {
                 row.historyCoverageIsEstablished === true && !row.error ? 0 : null, month: number(row.last30DaysCostUSD),
             tokens: number(row.last30DaysTokens), input: number(totals.inputTokens), output: number(totals.outputTokens),
             cached: number(totals.cacheReadTokens), provenance: String(row.provenance || "unknown"),
-            coverage: row.historyCoverageIsEstablished === true ? "Local history" : "History may be incomplete",
-            error: row.error ? "Local cost history unavailable" : "",
-            chart: chart({title: "Recorded daily cost · USD", unit: "USD", kind: "bars",
+            coverage: row.historyCoverageIsEstablished === true ? qsTr("Local history") : qsTr("History may be incomplete"),
+            error: row.error ? qsTr("Local cost history unavailable") : "",
+            chart: chart({title: qsTr("Recorded daily cost · USD"), unit: "USD", kind: "bars",
                 points: daily.map(function(day) { return {label: day.date, value: day.totalCost}; })})};
     });
 }
@@ -367,29 +380,75 @@ function summary(entries, mode) {
     return label + (entries.length > shown.length ? "  +" + (entries.length - shown.length) : "");
 }
 
+function durationText(minutes) {
+    minutes = Math.max(0, Math.ceil(minutes));
+    if (minutes < 60) return qsTr("%1m").arg(minutes);
+    if (minutes < 1440) return qsTr("%1h %2m").arg(Math.floor(minutes / 60)).arg(minutes % 60);
+    return qsTr("%1d %2h").arg(Math.floor(minutes / 1440)).arg(Math.floor(minutes % 1440 / 60));
+}
+
+// Window names shipped in provider metadata (`sessionLabel`, `weeklyLabel`, ...).
+function windowLabel(label) {
+    if (!label) return "";
+    var known = {"Session": qsTr("Session"), "Weekly": qsTr("Weekly"), "5-hour": qsTr("5-hour"),
+        "Monthly": qsTr("Monthly"), "Credits": qsTr("Credits"), "Balance": qsTr("Balance"), "Spend": qsTr("Spend"),
+        "Usage": qsTr("Usage"), "Requests": qsTr("Requests"), "Quota": qsTr("Quota"), "Budget": qsTr("Budget"),
+        "Tokens": qsTr("Tokens"), "Weekly quota": qsTr("Weekly quota"), "Plan": qsTr("Plan")};
+    return known[label] || label;
+}
+
+// Mirrors the CLI pace summary (CLIRenderer.paceSummary) so it can be localized.
+function paceText(pace, key) {
+    var stage = String(pace.stage || "");
+    var delta = Math.round(Math.abs(number(pace.deltaPercent) || 0));
+    var parts = [stage === "onTrack" ? qsTr("On pace") :
+        /ahead/i.test(stage) ? qsTr("%1% in deficit").arg(delta) : qsTr("%1% in reserve").arg(delta)];
+    if (number(pace.expectedUsedPercent) !== null)
+        parts.push(qsTr("Expected %1% used").arg(Math.round(pace.expectedUsedPercent)));
+    var eta = number(pace.etaSeconds);
+    if (pace.willLastToReset === true) parts.push(qsTr("Lasts until reset"));
+    else if (eta !== null) {
+        var session = key === "primary";
+        parts.push(eta < 60 ? (session ? qsTr("Projected empty now") : qsTr("Runs out now")) :
+            (session ? qsTr("Projected empty in %1") : qsTr("Runs out in %1")).arg(durationText(eta / 60)));
+    }
+    return parts.join(" | ");
+}
+
+// Status pages report incidents in English; show the localized severity instead.
+function statusText(indicator) {
+    return {minor: qsTr("Partial outage"), major: qsTr("Major outage"), critical: qsTr("Critical issue"),
+        maintenance: qsTr("Under maintenance")}[indicator] || "";
+}
+
 function resetLabel(value, now) {
     var timestamp = Date.parse(value);
-    if (!isFinite(timestamp)) return "Reset time unavailable";
+    if (!isFinite(timestamp)) return qsTr("Reset time unavailable");
     var minutes = Math.ceil((timestamp - now) / 60000);
-    if (minutes <= 0) return "Reset due · refresh to update";
-    if (minutes < 60) return "Resets in " + minutes + "m";
-    if (minutes < 1440) return "Resets in " + Math.floor(minutes / 60) + "h " + minutes % 60 + "m";
-    return "Resets in " + Math.floor(minutes / 1440) + "d " + Math.floor(minutes % 1440 / 60) + "h";
+    if (minutes <= 0) return qsTr("Reset due · refresh to update");
+    return qsTr("Resets in %1").arg(durationText(minutes));
 }
 
 function providerName(id) {
     var names = {codex: "Codex", claude: "Claude", copilot: "GitHub Copilot", gemini: "Gemini",
         cursor: "Cursor", antigravity: "Antigravity", openrouter: "OpenRouter", kiro: "Kiro"};
-    return names[id] || (id ? id.charAt(0).toUpperCase() + id.slice(1) : "Unknown provider");
+    return names[id] || (id ? id.charAt(0).toUpperCase() + id.slice(1) : qsTr("Unknown provider"));
+}
+
+// Brand colors shipped by the macOS app (`ProviderDescriptor.branding.color`).
+function providerColor(id, fallback) {
+    var colors = {codex: "#49a3b0", claude: "#cc7c5e", copilot: "#a855f7", gemini: "#ab87ea",
+        cursor: "#f54e00", antigravity: "#60ba7e", kiro: "#9046ff"};
+    return colors[id] || fallback;
 }
 
 function quotaValue(remaining, mode) { return mode === "used" ? 100 - remaining : remaining; }
 
 function resetText(timestamp, now, mode) {
     var date = new Date(timestamp);
-    if (!timestamp || !isFinite(date.getTime())) return "Reset time unavailable";
+    if (!timestamp || !isFinite(date.getTime())) return qsTr("Reset time unavailable");
     var absolute = date.toLocaleString();
-    if (mode === "absolute") return "Resets " + absolute;
+    if (mode === "absolute") return qsTr("Resets %1").arg(absolute);
     if (mode === "both") return resetLabel(timestamp, now) + " · " + absolute;
     return resetLabel(timestamp, now);
 }

@@ -14,28 +14,28 @@ ApplicationWindow {
     property int expandedFlags
     readonly property var capsuleEntry: selectedEntry || desktop.entries[0]
     readonly property bool capsuleRefreshFailed: !!desktop.error || !!(capsuleEntry && capsuleEntry.failed)
-    readonly property string capsuleStatus: desktop.busy ? "Refreshing…" :
-        capsuleRefreshFailed ? "Refresh failed" :
-        desktop.stale ? "Stale" : !capsuleEntry || !capsuleEntry.windows.length ? "No usage" :
-        desktop.updated ? "Up to date" : "Waiting…"
+    readonly property string capsuleStatus: desktop.busy ? qsTr("Refreshing…") :
+        capsuleRefreshFailed ? qsTr("Refresh failed") :
+        desktop.stale ? qsTr("Stale") : !capsuleEntry || !capsuleEntry.windows.length ? qsTr("No usage") :
+        desktop.updated ? qsTr("Up to date") : qsTr("Waiting…")
     readonly property string capsuleStatusIcon: desktop.busy ? "↻" :
         capsuleRefreshFailed ? "!" :
-        desktop.stale ? "◷" : capsuleStatus === "Up to date" ? "✓" : "…"
+        desktop.stale ? "◷" : capsuleStatus === qsTr("Up to date") ? "✓" : "…"
     property double capsuleNow: Date.now()
     onPinnedChanged: if (pinned) capsuleNow = Date.now()
     readonly property string refreshCadence: {
         const seconds = desktop.settings.refreshSeconds;
         if (!seconds) return "";
-        return seconds % 60 === 0 ? "Every " + seconds / 60 + " min" : "Every " + seconds + " s";
+        return seconds % 60 === 0 ? qsTr("Every %1 min").arg(seconds / 60) : qsTr("Every %1 s").arg(seconds);
     }
     readonly property string capsuleSummary: {
         const entry = capsuleEntry;
-        if (!entry) return desktop.busy ? "Loading usage…" : "Usage unavailable";
+        if (!entry) return desktop.busy ? qsTr("Loading usage…") : qsTr("Usage unavailable");
         const mode = desktop.settings.quotaDisplay;
         const quotas = entry.windows.slice(0, 2).map(metric =>
             metric.label + " " + Usage.quotaValue(metric.remaining, mode) + "%");
-        const values = quotas.length ? quotas.join(" · ") + (mode === "used" ? " used" : " left") : "Usage unavailable";
-        return Usage.providerName(entry.provider) + " · " + values + (desktop.stale ? " · Stale" : "");
+        const values = quotas.length ? quotas.join(" · ") + (mode === "used" ? " " + qsTr("used") : " " + qsTr("left")) : qsTr("Usage unavailable");
+        return Usage.providerName(entry.provider) + " · " + values + (desktop.stale ? " · " + qsTr("Stale") : "");
     }
 
     function setPinned(value) {
@@ -61,6 +61,7 @@ ApplicationWindow {
     readonly property color secondaryText: Qt.rgba(primaryText.r, primaryText.g, primaryText.b, 0.65)
     readonly property color accent: nativePalette.highlight
     readonly property color meterColor: "#c98757"
+    function colorFor(entry) { return Usage.providerColor(entry ? entry.provider : "", meterColor); }
     readonly property color trackColor: Qt.rgba(primaryText.r, primaryText.g, primaryText.b, 0.14)
     readonly property color dividerColor: Qt.rgba(primaryText.r, primaryText.g, primaryText.b, 0.17)
     readonly property color hoverColor: Qt.rgba(primaryText.r, primaryText.g, primaryText.b, 0.08)
@@ -125,7 +126,7 @@ ApplicationWindow {
                 hoverEnabled: true
                 ToolTip.visible: containsMouse && !pressed
                 ToolTip.delay: 700
-                ToolTip.text: "Drag to move"
+                ToolTip.text: qsTr("Drag to move")
                 onPressed: window.startSystemMove()
             }
         }
@@ -139,7 +140,7 @@ ApplicationWindow {
             readonly property string statusDescription: window.capsuleStatus + (window.refreshCadence ? " · " + window.refreshCadence : "") +
                 (window.capsuleEntry ? window.capsuleEntry.windows.slice(0, 2).map(metric =>
                     "\n" + metric.label + " · " + Usage.resetText(metric.resetsAt, window.capsuleNow, "countdown")).join("") : "")
-            Accessible.name: "Expand Quick View. " + window.capsuleSummary + ". " +
+            Accessible.name: qsTr("Expand Quick View.") + " " + window.capsuleSummary + ". " +
                 statusDescription
             background: Rectangle {
                 radius: height / 2
@@ -183,7 +184,7 @@ ApplicationWindow {
                                 color: window.secondaryText
                             }
                             Label {
-                                text: percent + (desktop.settings.quotaDisplay === "used" ? "% used" : "% left")
+                                text: (desktop.settings.quotaDisplay === "used" ? qsTr("%1% used") : qsTr("%1% left")).arg(percent)
                                 font.pixelSize: 11
                                 font.weight: Font.DemiBold
                                 color: window.primaryText
@@ -195,13 +196,13 @@ ApplicationWindow {
                             Rectangle {
                                 width: parent.width * percent / 100
                                 height: parent.height; radius: parent.radius
-                                color: window.meterColor
+                                color: window.colorFor(window.capsuleEntry)
                             }
                         }
                         Label {
                             readonly property double resetAt: Date.parse(modelData.resetsAt)
                             visible: Number.isFinite(resetAt)
-                            text: resetAt <= window.capsuleNow ? "Reset due" :
+                            text: resetAt <= window.capsuleNow ? qsTr("Reset due") :
                                 Usage.resetLabel(modelData.resetsAt, window.capsuleNow)
                             font.pixelSize: 10
                             color: window.secondaryText
@@ -241,17 +242,17 @@ ApplicationWindow {
             }
             ToolButton {
                 id: pinButton
-                text: "Pin compact"
-                Accessible.name: "Collapse and pin Quick View"
+                text: qsTr("Pin compact")
+                Accessible.name: qsTr("Collapse and pin Quick View")
                 onClicked: window.setPinned(true)
             }
             ToolButton {
                 text: "↻"
                 enabled: !desktop.busy
-                Accessible.name: "Refresh usage"
+                Accessible.name: qsTr("Refresh usage")
                 onClicked: desktop.refresh()
                 ToolTip.visible: hovered
-                ToolTip.text: "Refresh usage"
+                ToolTip.text: qsTr("Refresh usage")
                 contentItem: Label {
                     text: "↻"
                     color: window.primaryText
@@ -280,37 +281,6 @@ ApplicationWindow {
                 x: 16
                 spacing: 3
                 height: parent.height - 6
-                Item {
-                    width: 72; height: parent.height
-                    Rectangle {
-                        anchors.fill: parent; anchors.bottomMargin: 4
-                        radius: 9
-                        color: window.selectedIndex === -1 ? window.accent : "transparent"
-                    }
-                    Label {
-                        anchors.centerIn: parent
-                        anchors.verticalCenterOffset: -7
-                        text: "▦"
-                        color: window.selectedIndex === -1 ? "white" : window.secondaryText
-                        font.pixelSize: 17
-                    }
-                    Label {
-                        anchors.bottom: parent.bottom; anchors.bottomMargin: 13
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        text: "Overview"
-                        color: window.selectedIndex === -1 ? "white" : window.secondaryText
-                        font.pixelSize: 11
-                    }
-                    MouseArea {
-                        anchors.fill: parent
-                        activeFocusOnTab: true
-                        Accessible.role: Accessible.Button
-                        Accessible.name: "Overview"
-                        onClicked: window.selectedIndex = -1
-                        Keys.onReturnPressed: window.selectedIndex = -1
-                        Keys.onSpacePressed: window.selectedIndex = -1
-                    }
-                }
                 Repeater {
                     model: desktop.entries
                     Item {
@@ -361,7 +331,7 @@ ApplicationWindow {
                                 width: parent.width * (firstWindow ?
                                     Usage.quotaValue(firstWindow.remaining, desktop.settings.quotaDisplay) : 0) / 100
                                 height: parent.height; radius: parent.radius
-                                color: selected ? "white" : window.meterColor
+                                color: selected ? "white" : window.colorFor(modelData)
                             }
                         }
                         MouseArea {
@@ -397,7 +367,7 @@ ApplicationWindow {
 
                 Label {
                     visible: desktop.entries.length === 0
-                    text: desktop.busy ? "Loading usage…" : desktop.error || "No providers to show. Enable one in Settings."
+                    text: desktop.busy ? qsTr("Loading usage…") : desktop.error || qsTr("No providers to show. Enable one in Settings.")
                     x: 20; width: parent.width - 40
                     color: window.secondaryText
                     wrapMode: Text.Wrap
@@ -408,13 +378,13 @@ ApplicationWindow {
                     x: 20; width: parent.width - 40
                     spacing: 12
                     Label {
-                        text: "Overview"
+                        text: qsTr("Overview")
                         color: window.primaryText
                         font.pixelSize: 20; font.weight: Font.DemiBold
                     }
                     Label {
-                        text: desktop.busy ? "Refreshing usage…" : desktop.stale ?
-                            "Usage may be out of date" : desktop.updated ? "Updated " + desktop.updated : "Waiting for usage…"
+                        text: desktop.busy ? qsTr("Refreshing usage…") : desktop.stale ?
+                            qsTr("Usage may be out of date") : desktop.updated ? qsTr("Updated %1").arg(desktop.updated) : qsTr("Waiting for usage…")
                         color: window.secondaryText; font.pixelSize: 12
                     }
                     Repeater {
@@ -423,7 +393,7 @@ ApplicationWindow {
                             required property var modelData
                             required property int index
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 54
+                            Layout.preferredHeight: Math.max(54, overviewContent.implicitHeight + 22)
                             radius: 10
                             color: window.hoverColor
                             ColumnLayout {
@@ -450,15 +420,24 @@ ApplicationWindow {
                                     Rectangle {
                                         width: parent.width * (modelData.windows.length ?
                                             Usage.quotaValue(modelData.windows[0].remaining, desktop.settings.quotaDisplay) : 0) / 100
-                                        height: parent.height; radius: parent.radius; color: window.meterColor
+                                        height: parent.height; radius: parent.radius; color: window.colorFor(modelData)
                                     }
+                                }
+                                Label {
+                                    visible: !!modelData.failed && text !== ""
+                                    text: modelData.error || ""
+                                    Layout.fillWidth: true
+                                    color: "#cf7443"
+                                    font.pixelSize: 12
+                                    wrapMode: Text.Wrap
+                                    textFormat: Text.PlainText
                                 }
                             }
                             MouseArea {
                                 anchors.fill: parent
                                 activeFocusOnTab: true
                                 Accessible.role: Accessible.Button
-                                Accessible.name: "Show " + Usage.providerName(modelData.provider)
+                                Accessible.name: qsTr("Show %1").arg(Usage.providerName(modelData.provider))
                                 onClicked: window.selectedIndex = index
                                 Keys.onReturnPressed: window.selectedIndex = index
                                 Keys.onSpacePressed: window.selectedIndex = index
@@ -470,13 +449,13 @@ ApplicationWindow {
                 Column {
                     visible: window.selectedEntry !== null
                     x: 20; width: parent.width - 40
-                    spacing: 14
+                    spacing: 12
                     RowLayout {
                         width: parent.width
                         Label {
                             text: window.selectedEntry ? Usage.providerName(window.selectedEntry.provider) : ""
                             color: window.primaryText
-                            font.pixelSize: 21; font.weight: Font.DemiBold
+                            font.pixelSize: 15; font.weight: Font.DemiBold
                             Layout.fillWidth: true; elide: Text.ElideRight
                         }
                         Label {
@@ -491,8 +470,8 @@ ApplicationWindow {
                     RowLayout {
                         width: parent.width
                         Label {
-                            text: desktop.busy ? "Refreshing usage…" : desktop.stale ?
-                                "Usage may be out of date" : desktop.updated ? "Updated " + desktop.updated : "Waiting for usage…"
+                            text: desktop.busy ? qsTr("Refreshing usage…") : desktop.stale ?
+                                qsTr("Usage may be out of date") : desktop.updated ? qsTr("Updated %1").arg(desktop.updated) : qsTr("Waiting for usage…")
                             color: window.secondaryText; font.pixelSize: 12
                             Layout.fillWidth: true; elide: Text.ElideRight
                         }
@@ -505,10 +484,29 @@ ApplicationWindow {
                     }
                     Label {
                         visible: text !== ""
-                        text: window.selectedEntry ? window.selectedEntry.error || window.selectedEntry.status : ""
-                        color: window.selectedEntry && window.selectedEntry.error ? "#cf7443" : window.secondaryText
+                        text: window.selectedEntry ? window.selectedEntry.error : ""
+                        color: "#cf7443"
                         font.pixelSize: 12; wrapMode: Text.Wrap
                         width: parent.width; textFormat: Text.PlainText
+                    }
+                    // Provider service status (from its public status page), kept apart from usage errors:
+                    // it names the provider and the affected components, and opens the status page.
+                    Label {
+                        id: serviceStatus
+                        readonly property var entry: window.selectedEntry
+                        readonly property string url: (entry && entry.statusUrl) || ""
+                        visible: !!entry && !!entry.status && !entry.error
+                        text: !visible ? "" : "⚠ " + qsTr("%1 service status: %2").arg(Usage.providerName(entry.provider)).arg(entry.status) +
+                            (entry.statusAffected && entry.statusAffected.length ?
+                                "\n" + qsTr("Affected: %1").arg(entry.statusAffected.join(", ")) : "")
+                        color: "#c9902f"
+                        font.pixelSize: 12; wrapMode: Text.Wrap
+                        width: parent.width; textFormat: Text.PlainText
+                        HoverHandler { id: serviceStatusHover; cursorShape: serviceStatus.url ? Qt.PointingHandCursor : Qt.ArrowCursor }
+                        TapHandler { onTapped: if (serviceStatus.url) Qt.openUrlExternally(serviceStatus.url) }
+                        ToolTip.visible: serviceStatusHover.hovered && serviceStatus.url !== ""
+                        ToolTip.delay: 500
+                        ToolTip.text: qsTr("Open the status page")
                     }
                     Rectangle { width: parent.width; height: 1; color: window.dividerColor }
                     Repeater {
@@ -522,7 +520,7 @@ ApplicationWindow {
                             showPace: desktop.settings.showPace
                             warningColors: desktop.settings.warningColors
                             notifyThreshold: desktop.settings.notifyThreshold
-                            accent: window.meterColor
+                            accent: window.colorFor(window.selectedEntry)
                             primaryText: window.primaryText
                             secondaryText: window.secondaryText
                             trackColor: window.trackColor
@@ -534,9 +532,9 @@ ApplicationWindow {
                         width: parent.width
                         spacing: 9
                         Rectangle { Layout.fillWidth: true; height: 1; color: window.dividerColor }
-                        Label { text: "Credits"; color: window.primaryText; font.pixelSize: 15; font.weight: Font.DemiBold }
+                        Label { text: qsTr("Credits"); color: window.primaryText; font.pixelSize: 15; font.weight: Font.DemiBold }
                         Label {
-                            text: window.selectedEntry ? String(window.selectedEntry.credits) + " remaining" : ""
+                            text: window.selectedEntry ? qsTr("%1 remaining").arg(String(window.selectedEntry.credits)) : ""
                             color: window.secondaryText; font.pixelSize: 13
                         }
                     }
@@ -547,23 +545,23 @@ ApplicationWindow {
                         width: parent.width
                         spacing: 8
                         Rectangle { Layout.fillWidth: true; height: 1; color: window.dividerColor }
-                        Label { text: "Cost across accounts"; color: window.primaryText; font.pixelSize: 15; font.weight: Font.DemiBold }
+                        Label { text: qsTr("Cost across accounts"); color: window.primaryText; font.pixelSize: 15; font.weight: Font.DemiBold }
                         Label {
-                            text: desktop.costBusy ? "Reading local history…" : desktop.costError
+                            text: desktop.costBusy ? qsTr("Reading local history…") : desktop.costError
                             visible: text !== ""
                             color: window.secondaryText; font.pixelSize: 12
                             Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
                         }
                         Label {
-                            text: window.selectedCost ? "Today " + Usage.money(window.selectedCost.today) +
-                                "  ·  Last 30 days " + Usage.money(window.selectedCost.month) : ""
+                            text: window.selectedCost ? qsTr("Today %1").arg(Usage.money(window.selectedCost.today)) +
+                                "  ·  " + qsTr("Last 30 days %1").arg(Usage.money(window.selectedCost.month)) : ""
                             visible: window.selectedCost !== null
                             color: window.primaryText; font.pixelSize: 13
                             Layout.fillWidth: true; wrapMode: Text.Wrap
                         }
                         Label {
                             visible: window.selectedCost !== null
-                            text: window.selectedCost ? Usage.count(window.selectedCost.tokens) + " tokens · " +
+                            text: window.selectedCost ? qsTr("%1 tokens").arg(Usage.count(window.selectedCost.tokens)) + " · " +
                                 Usage.provenance(window.selectedCost.provenance) : ""
                             color: window.secondaryText; font.pixelSize: 12
                             Layout.fillWidth: true; wrapMode: Text.Wrap
@@ -616,19 +614,19 @@ ApplicationWindow {
             Layout.leftMargin: 12; Layout.rightMargin: 12
             Layout.topMargin: 6; Layout.bottomMargin: 8
             spacing: 1
-            ActionRow { text: "Usage & Spend…"; onClicked: window.openPage("usage") }
-            ActionRow { text: "Settings…"; onClicked: window.openPage("settings") }
-            ActionRow { text: "About CodexBar"; onClicked: about.open() }
-            ActionRow { text: "Quit"; onClicked: Qt.quit() }
+            ActionRow { text: qsTr("Refresh"); enabled: !desktop.busy; onClicked: desktop.refresh() }
+            ActionRow { text: qsTr("Settings…"); onClicked: window.openPage("settings") }
+            ActionRow { text: qsTr("About CodexBar"); onClicked: about.open() }
+            ActionRow { text: qsTr("Quit"); onClicked: Qt.quit() }
         }
     }
     Dialog {
         id: about
         anchors.centerIn: parent
         modal: true
-        title: "About CodexBar"
+        title: qsTr("About CodexBar")
         standardButtons: Dialog.Ok
-        Label { text: "CodexBar Linux " + Qt.application.version; padding: 14 }
+        Label { text: "CodexBar " + Qt.application.version; padding: 14 }
     }
     component ActionRow: Button {
         Layout.fillWidth: true
@@ -636,14 +634,14 @@ ApplicationWindow {
         flat: true
         contentItem: Label {
             text: parent.text
-            color: window.primaryText
+            color: parent.hovered || parent.down ? "white" : window.primaryText
             font.pixelSize: 13
             verticalAlignment: Text.AlignVCenter
             leftPadding: 10
         }
         background: Rectangle {
             radius: 6
-            color: parent.hovered || parent.down ? window.hoverColor : "transparent"
+            color: parent.hovered || parent.down ? window.accent : "transparent"
         }
     }
 }

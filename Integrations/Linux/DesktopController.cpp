@@ -4,9 +4,11 @@
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDateTime>
+#ifndef Q_OS_WIN
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusPendingCall>
+#endif
 #include <QDir>
 #include <QFile>
 #include <QGuiApplication>
@@ -17,12 +19,15 @@
 #include <QPainterPath>
 #include <QScreen>
 #include <QSaveFile>
+#include <QSettings>
 #include <QStandardPaths>
 #include <QUuid>
 #include <algorithm>
-#include <csignal>
 #include <memory>
+#ifndef Q_OS_WIN
+#include <csignal>
 #include <unistd.h>
+#endif
 
 namespace {
 QJSValue module(QJSEngine &engine, const QString &path, const QString &exports) {
@@ -35,14 +40,18 @@ QJSValue module(QJSEngine &engine, const QString &path, const QString &exports) 
 }
 void stop(QProcess &process) {
     if (process.state() == QProcess::NotRunning) return;
+#ifndef Q_OS_WIN
     const auto pid = process.processId();
     if (pid > 0) ::kill(-pid, SIGKILL);
+#endif
     process.kill();
     process.waitForFinished(1000);
 }
 }
 
 DesktopController::DesktopController(const QString &cliOverride, QObject *parent) : QObject(parent) {
+    // Usage.js labels rows with qsTr(); a plain QJSEngine needs the translation extension for that.
+    m_engine.installExtensions(QJSEngine::TranslationExtension);
     m_usageModel = module(m_engine, ":/Shared/Usage.js", "rows:rows, costs:costs, command:command, summary:summary, barSegments:barSegments, resetText:resetText");
     m_noticeModel = module(m_engine, ":/Shared/Notifications.js", "transition:transition, summary:summary");
     m_noticeState = m_engine.newObject();
@@ -88,6 +97,9 @@ bool DesktopController::validate(QVariantMap &values) {
     if (!QStringList{"auto", "oauth", "cli", "api", "web"}.contains(values.value("source").toString())) {
         m_configError = "Unsupported provider source."; return false;
     }
+    if (!QStringList{"system", "en", "ko"}.contains(values.value("language").toString())) {
+        m_configError = "Unsupported language."; return false;
+    }
     if (values.value("executable").toString().trimmed().isEmpty()) {
         m_configError = "Specify the CodexBar CLI executable."; return false;
     }
@@ -127,9 +139,9 @@ void DesktopController::loadSettings(const QString &cliOverride) {
     m_settings = {{"executable", "codexbar"}, {"provider", "codex"}, {"source", "auto"},
         {"refreshSeconds", 300}, {"accountIndex", 0}, {"notifyThreshold", 10}, {"allAccounts", false},
         {"showIdentity", false}, {"showCosts", true}, {"showStatus", true}, {"notifications", false}, {"showTray", true}, {"compactQuickView", false}, {"refreshOnOpen", false}, {"providerOrder", QStringList{}},
-        {"quotaDisplay", "remaining"}, {"resetDisplay", "countdown"}, {"showPace", true},
+        {"quotaDisplay", "remaining"}, {"resetDisplay", "countdown"}, {"showPace", false},
         {"showBarDetail", false}, {"showScopedCaps", false}, {"barProviders", 2},
-        {"warningColors", true}, {"trayStyle", "meters"}, {"followOmarchyTheme", false}};
+        {"warningColors", true}, {"trayStyle", "meters"}, {"followOmarchyTheme", false}, {"language", "system"}};
     m_configPath = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/codexbar/linux.json";
     QFile file(m_configPath);
     QVariantMap candidate = m_settings;
@@ -151,6 +163,17 @@ void DesktopController::loadSettings(const QString &cliOverride) {
         m_configError = "Cannot read linux.json. Check permissions and restart CodexBar.";
     }
     if (!cliOverride.isEmpty()) m_settings["executable"] = cliOverride;
+}
+
+QString DesktopController::cliExecutable() const {
+    const auto configured = m_settings.value("executable").toString();
+#ifdef Q_OS_WIN
+    // Resolve the default bundled CLI at launch time so saving settings keeps the default portable.
+    const auto bundled = QCoreApplication::applicationDirPath() + "/codexbar.exe";
+    if (configured == "codexbar" && QFile::exists(bundled))
+        return QDir::toNativeSeparators(bundled);
+#endif
+    return configured;
 }
 
 bool DesktopController::saveSettings(const QVariantMap &changes) {
@@ -208,16 +231,15 @@ void DesktopController::nextProvider() {
     m_currentProvider = m_pendingProviders.takeFirst();
     auto selection = m_settings;
     selection["provider"] = m_currentProvider;
+    selection["executable"] = cliExecutable();
     if (m_settings.value("provider") == "custom") { selection["accountIndex"] = 0; selection["allAccounts"] = false; }
-    auto args = call(m_usageModel, "command", {m_engine.toScriptValue(selection)}).toVariant().toStringList();
-    // Process deadlines and groups are managed here, without a coreutils dependency.
-    args = args.mid(3);
+    const auto args = call(m_usageModel, "command", {m_engine.toScriptValue(selection)}).toVariant().toStringList();
     probe(m_usage, args, false);
 }
 
 void DesktopController::refreshCosts() {
     if (costBusy() || !m_settings.value("showCosts").toBool()) return;
-    probe(m_cost, {m_settings.value("executable").toString(), "cost", "--provider", "both", "--format", "json", "--days", "30"}, true);
+    probe(m_cost, {cliExecutable(), "cost", "--provider", "both", "--format", "json", "--days", "30"}, true);
 }
 
 void DesktopController::probe(QProcess &process, const QStringList &command, bool cost) {
@@ -246,23 +268,39 @@ void DesktopController::probe(QProcess &process, const QStringList &command, boo
             else { m_spending = parsed.toVariant().toList(); m_costError.clear(); m_costUpdated = QDateTime::currentMSecsSinceEpoch(); }
         } else {
             const bool custom = m_settings.value("provider") == "custom";
+            const bool specific = !QStringList{"all", "both", "enabled"}.contains(m_currentProvider);
             auto rows = invalid ? QVariantList{} : parsed.toVariant().toList();
-            // A CLI that does not recognise the requested ID may answer for other providers; never
-            // show their usage under this one.
+            const auto failedRow = [](const QVariant &row) { return row.toMap().value("failed").toBool(); };
+            QString failure;
+            if (rows.size() == 1 && rows.first().toMap().value("provider") == "cli" && failedRow(rows.first())) {
+                failure = rows.first().toMap().value("error").toString();
+                rows.clear();
+            }
+            // An older CLI can answer with its enabled providers when it doesn't recognise the requested ID.
             if (custom)
                 rows.erase(std::remove_if(rows.begin(), rows.end(), [this](const QVariant &row) {
                     return row.toMap().value("provider") != m_currentProvider; }), rows.end());
-            if (invalid || (custom && rows.isEmpty())) {
+            if (invalid || !failure.isEmpty() || (specific && std::all_of(rows.cbegin(), rows.cend(), failedRow))) {
                 m_batchFailed = true;
+                if (!rows.isEmpty()) failure = rows.first().toMap().value("error").toString();
+                const auto message = failure.isEmpty() ? QStringLiteral("Usage unavailable") : failure;
+                const auto count = m_batchEntries.size();
                 for (const auto &entry : m_entries) {
-                    if (!custom || entry.toMap().value("provider") == m_currentProvider)
-                        m_batchEntries.append(entry);
+                    auto retained = entry.toMap();
+                    if (custom && retained.value("provider") != m_currentProvider) continue;
+                    retained["failed"] = true;
+                    retained["error"] = message;
+                    m_batchEntries.append(retained);
                 }
-                if (custom && !std::any_of(m_batchEntries.begin(), m_batchEntries.end(),
-                    [this](const QVariant &entry) { return entry.toMap().value("provider") == m_currentProvider; }))
-                    m_batchEntries.append(QVariantMap{{"provider", m_currentProvider}, {"windows", QVariantList{}},
-                        {"error", "Usage unavailable"}, {"failed", true}});
-            } else m_batchEntries.append(rows);
+                if (count == m_batchEntries.size()) {
+                    if (!rows.isEmpty()) m_batchEntries.append(rows);
+                    else if (specific) m_batchEntries.append(QVariantMap{{"provider", m_currentProvider},
+                        {"windows", QVariantList{}}, {"error", message}, {"failed", true}});
+                }
+            } else {
+                m_batchFailed = m_batchFailed || std::any_of(rows.cbegin(), rows.cend(), failedRow);
+                m_batchEntries.append(rows);
+            }
             if (!m_pendingProviders.isEmpty()) {
                 QTimer::singleShot(0, this, &DesktopController::nextProvider);
                 return;
@@ -271,7 +309,8 @@ void DesktopController::probe(QProcess &process, const QStringList &command, boo
             m_entries = m_batchEntries;
             updateLabels();
             if (m_batchFailed) {
-                m_error = "Some usage could not be refreshed. Previous results may be out of date.";
+                m_error = m_entries.isEmpty() && !failure.isEmpty() ? failure :
+                    QStringLiteral("Some usage could not be refreshed. Previous results may be out of date.");
                 m_noticeState = m_engine.newObject();
             } else {
                 m_error.clear(); m_updated = QDateTime::currentMSecsSinceEpoch(); updateNotifications(m_entries);
@@ -288,7 +327,9 @@ void DesktopController::probe(QProcess &process, const QStringList &command, boo
     connect(&process, &QProcess::errorOccurred, this, [finish](QProcess::ProcessError error) {
         if (error == QProcess::FailedToStart) finish(true);
     });
+#ifndef Q_OS_WIN
     process.setChildProcessModifier([] { ::setsid(); });
+#endif
     process.start(command.first(), command.mid(1));
     deadline->start(60000);
     emit changed();
@@ -302,11 +343,15 @@ void DesktopController::updateNotifications(const QVariantList &entries) {
     if (!m_settings.value("notifications").toBool()) return;
     for (const auto &item : result.property("events").toVariant().toList()) {
         auto event = item.toMap();
+#ifdef Q_OS_WIN
+        emit notificationRequested("CodexBar · " + event.value("provider").toString(), event.value("message").toString());
+#else
         auto message = QDBusMessage::createMethodCall("org.freedesktop.Notifications", "/org/freedesktop/Notifications",
             "org.freedesktop.Notifications", "Notify");
         message.setArguments({"CodexBar", uint(0), "codexbar", "CodexBar · " + event.value("provider").toString(),
             event.value("message").toString(), QStringList(), QVariantMap(), 8000});
         QDBusConnection::sessionBus().asyncCall(message);
+#endif
     }
 }
 
@@ -461,11 +506,34 @@ void DesktopController::loadProviders() {
         }
         if (!providers.isEmpty()) { m_providers = providers; emit settingsChanged(); }
     });
+#ifndef Q_OS_WIN
     m_catalog.setChildProcessModifier([] { ::setsid(); });
-    m_catalog.start(m_settings.value("executable").toString(), {"config", "providers", "--format", "json"});
+#endif
+    m_catalog.start(cliExecutable(), {"config", "providers", "--format", "json"});
     deadline->start(10000);
 }
 
+#ifdef Q_OS_WIN
+// Per-user login startup: the current user's Run key, so no admin rights are needed.
+static const char *kRunKey = "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+
+bool DesktopController::launchAtLogin() const {
+    return QSettings(kRunKey, QSettings::NativeFormat).contains("CodexBar");
+}
+
+bool DesktopController::setLaunchAtLogin(bool enabled) {
+    QSettings run(kRunKey, QSettings::NativeFormat);
+    if (enabled)
+        run.setValue("CodexBar", "\"" + QDir::toNativeSeparators(QCoreApplication::applicationFilePath()) + "\" --background");
+    else
+        run.remove("CodexBar");
+    run.sync();
+    if (run.status() != QSettings::NoError) {
+        m_configError = "Cannot update login startup."; emit settingsChanged(); return false;
+    }
+    m_configError.clear(); emit settingsChanged(); return true;
+}
+#else
 bool DesktopController::launchAtLogin() const {
     QFile file(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) +
         "/autostart/com.steipete.CodexBar.desktop");
@@ -490,9 +558,30 @@ bool DesktopController::setLaunchAtLogin(bool enabled) {
     }
     m_configError.clear(); emit settingsChanged(); return true;
 }
+#endif
 
 bool DesktopController::accountAction(const QString &provider, const QString &action) {
     if (!QStringList{"codex", "claude"}.contains(provider) || !QStringList{"login", "logout"}.contains(action)) return false;
+#ifdef Q_OS_WIN
+    // npm installs provider CLIs as .cmd shims, which only cmd.exe can run.
+    auto cli = QStandardPaths::findExecutable(provider);
+    if (cli.isEmpty()) cli = QStandardPaths::findExecutable(provider + ".cmd");
+    if (cli.isEmpty()) {
+        m_configError = "Install the provider CLI to manage sign-in."; emit settingsChanged(); return false;
+    }
+    QStringList command{"/k", QDir::toNativeSeparators(cli)};
+    if (provider == "claude") command.append("auth");
+    command.append(action);
+    // Windows Terminal opens a visible tab; a GUI app's plain cmd.exe child would get no console window.
+    const auto terminal = QStandardPaths::findExecutable("wt");
+    const bool started = terminal.isEmpty()
+        ? QProcess::startDetached("cmd.exe", QStringList{"/c", "start", "CodexBar sign-in", "cmd.exe"} + command)
+        : QProcess::startDetached(terminal, QStringList{"new-tab", "cmd.exe"} + command);
+    if (!started) {
+        m_configError = "Could not open the sign-in terminal."; emit settingsChanged(); return false;
+    }
+    m_configError.clear(); emit settingsChanged(); return true;
+#else
     const auto terminal = QStandardPaths::findExecutable("xdg-terminal-exec");
     const auto cli = QStandardPaths::findExecutable(provider);
     if (terminal.isEmpty() || cli.isEmpty()) {
@@ -506,4 +595,5 @@ bool DesktopController::accountAction(const QString &provider, const QString &ac
         m_configError = "Could not open the sign-in terminal."; emit settingsChanged(); return false;
     }
     m_configError.clear(); emit settingsChanged(); return true;
+#endif
 }

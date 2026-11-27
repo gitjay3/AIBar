@@ -1,17 +1,29 @@
-QT += core gui widgets quick qml quickcontrols2 network dbus svg
-CONFIG += c++17 console
+QT += core gui widgets quick qml quickcontrols2 network svg
+unix: QT += dbus
+CONFIG += c++17
+# Windows: a GUI-subsystem app, so login autostart does not open a console window.
+!win32: CONFIG += console
 CONFIG -= app_bundle
 TARGET = codexbar-linux
+# Windows file names are case-insensitive: "CodexBar.exe" would collide with the "codexbar.exe" CLI.
+win32: TARGET = CodexBarTray
+win32: LIBS += -ldwmapi
 SOURCES += main.cpp DesktopController.cpp
 HEADERS += DesktopController.h
 RESOURCES += desktop.qrc provider_icons
+# UI translations: lupdate scans the QML/JS, lrelease embeds the .qm files under :/i18n.
+TRANSLATIONS = i18n/qml_ko.ts
+CONFIG += lrelease embed_translations
+lupdate_only { SOURCES += qml/*.qml Shared/Usage.js }
 provider_icons.files = $$files($$PWD/../../Sources/CodexBar/Resources/ProviderIcon-*.svg)
 provider_icons.prefix = /logos
 provider_icons.base = $$PWD/../../Sources/CodexBar/Resources
-QMAKE_CXXFLAGS += -Wall -Wextra
-target.path = $$PREFIX/bin
-isEmpty(PREFIX): target.path = /usr/local/bin
-INSTALLS += target
+!win32-msvc: QMAKE_CXXFLAGS += -Wall -Wextra
+unix {
+    target.path = $$PREFIX/bin
+    isEmpty(PREFIX): target.path = /usr/local/bin
+    INSTALLS += target
+}
 
 DESKTOP_VERSION = $$(CODEXBAR_DESKTOP_VERSION)
 isEmpty(DESKTOP_VERSION): DESKTOP_VERSION = 0.1.0

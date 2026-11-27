@@ -19,4 +19,26 @@ TestCase {
     function test_tokenGrouping(data) {
         compare(Usage.count(data.value), data.expected);
     }
+
+    function test_providerFailureUsesSafeGuidance_data() {
+        return [
+            {tag: "missing CLI", error: {kind: "provider", code: 2},
+                expected: "The provider CLI was not found. Install it and try again."},
+            {tag: "timeout", error: {kind: "provider", code: 4},
+                expected: "The usage request timed out. Check your connection and refresh."},
+            {tag: "rate limit", error: {kind: "provider", code: 3, reason: "rateLimited"},
+                expected: "The provider is limiting usage requests. Wait a few minutes before refreshing."},
+            {tag: "configuration", error: {kind: "config", code: 1},
+                expected: "CodexBar could not load its CLI configuration."},
+            {tag: "source", error: {kind: "args", code: 64},
+                expected: "Check the provider and data source in Settings, then refresh."}
+        ];
+    }
+
+    function test_providerFailureUsesSafeGuidance(data) {
+        data.error.message = "Synthetic private details for private@example.invalid";
+        var result = Usage.rows(JSON.stringify([{provider: "claude", error: data.error}]), false)[0];
+        verify(result.failed);
+        compare(result.error, data.expected);
+    }
 }

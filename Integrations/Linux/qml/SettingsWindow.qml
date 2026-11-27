@@ -3,235 +3,490 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import "../Shared/Usage.js" as Usage
 
+// Settings modeled on the macOS Preferences window: a sidebar of panes, one row per setting
+// (title and description on the left, control on the right), and changes that apply immediately.
 ApplicationWindow {
     id: window
-    title: "Settings"
-    width: 680; height: 720
-    minimumWidth: 500; minimumHeight: 480
-    property string feedback: ""
-    property int section: 0
-    property var providerOrder: []
-    function moveProvider(index, offset) {
-        var order = providerOrder.slice();
-        var item = order.splice(index, 1)[0]; order.splice(index + offset, 0, item);
-        providerOrder = order;
+    title: qsTr("CodexBar Settings")
+    width: 760; height: 560
+    minimumWidth: 620; minimumHeight: 440
+    readonly property bool isWindows: Qt.platform.os === "windows"
+    readonly property var s: desktop.settings
+    property int pane: 0
+    readonly property var panes: [qsTr("General"), qsTr("Providers"), qsTr("Notifications"), qsTr("Display"), qsTr("Advanced"), qsTr("About")]
+
+    SystemPalette { id: palette }
+    readonly property color secondaryText: Qt.rgba(palette.windowText.r, palette.windowText.g, palette.windowText.b, 0.65)
+    readonly property color cardColor: Qt.rgba(palette.windowText.r, palette.windowText.g, palette.windowText.b, 0.05)
+    readonly property color dividerColor: Qt.rgba(palette.windowText.r, palette.windowText.g, palette.windowText.b, 0.1)
+
+    function save(changes) { desktop.saveSettings(changes); }
+
+    // Displayed providers, in order. "both"/"custom" become an explicit ordered list.
+    readonly property var enabledProviders: {
+        if (s.provider === "custom") return s.providerOrder;
+        if (s.provider === "both") return ["codex", "claude"];
+        if (s.provider === "enabled" || s.provider === "all") return ["codex", "claude"];
+        return [s.provider];
     }
+    function saveProviders(list) {
+        if (!list.length) return;
+        save(list.length === 1 ? {provider: list[0], providerOrder: []} : {provider: "custom", providerOrder: list});
+    }
+    // Shown providers first, in display order, then the rest of the catalog.
+    readonly property var orderedProviders: {
+        var byId = {};
+        desktop.providers.forEach(function(p) { byId[p.provider] = p; });
+        var shown = enabledProviders.map(function(id) { return byId[id] || {provider: id, displayName: Usage.providerName(id)}; });
+        return shown.concat(desktop.providers.filter(function(p) { return enabledProviders.indexOf(p.provider) < 0; }));
+    }
+    function setProviderEnabled(id, on) {
+        var list = enabledProviders.filter(function(p) { return p !== id; });
+        if (on) list.push(id);
+        saveProviders(list);
+    }
+    function moveProvider(id, offset) {
+        var list = enabledProviders.slice();
+        var index = list.indexOf(id), target = index + offset;
+        if (index < 0 || target < 0 || target >= list.length) return;
+        list.splice(index, 1); list.splice(target, 0, id);
+        saveProviders(list);
+    }
+
     onClosing: function(event) { event.accepted = false; hide(); }
-    onVisibleChanged: if (visible) load()
-    function load() {
-        var s = desktop.settings;
-        provider.editText = s.provider; source.currentIndex = source.model.indexOf(s.source);
-        account.value = s.accountIndex; allAccounts.checked = s.allAccounts;
-        identity.checked = s.showIdentity; costs.checked = s.showCosts; status.checked = s.showStatus;
-        notices.checked = s.notifications; threshold.value = s.notifyThreshold; interval.value = s.refreshSeconds;
-        providerOrder = s.providerOrder.slice();
-        quota.currentIndex = quota.model.indexOf(s.quotaDisplay);
-        reset.currentIndex = reset.model.indexOf(s.resetDisplay);
-        trayStyle.currentIndex = trayStyle.model.indexOf(s.trayStyle);
-        theme.checked = s.followOmarchyTheme; pace.checked = s.showPace; warnings.checked = s.warningColors;
-        barDetail.checked = s.showBarDetail; scopedCaps.checked = s.showScopedCaps; barProviders.value = s.barProviders;
-        refreshOnOpen.checked = s.refreshOnOpen; compactQuickView.checked = s.compactQuickView;
-        tray.checked = s.showTray; executable.text = s.executable; feedback = "";
-    }
     Shortcut { sequence: "Escape"; onActivated: window.hide() }
-    header: ToolBar {
-        Label { anchors.left: parent.left; anchors.leftMargin: 24; anchors.verticalCenter: parent.verticalCenter; text: "Settings"; font.pixelSize: 22; font.bold: true }
-        implicitHeight: 64
-    }
-    ColumnLayout {
-        anchors.fill: parent; anchors.margins: 16; spacing: 12
-        TabBar {
-            Layout.fillWidth: true
-            currentIndex: window.section
-            TabButton { text: "General"; onClicked: window.section = 0 }
-            TabButton { text: "Providers"; onClicked: window.section = 1 }
-            TabButton { text: "Advanced"; onClicked: window.section = 2 }
+
+    RowLayout {
+        anchors.fill: parent
+        spacing: 0
+
+        // Sidebar
+        Rectangle {
+            Layout.fillHeight: true
+            Layout.preferredWidth: 190
+            color: window.cardColor
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 10
+                spacing: 2
+                Label {
+                    text: qsTr("Settings")
+                    font.pixelSize: 20; font.weight: Font.DemiBold
+                    Layout.leftMargin: 8; Layout.topMargin: 6; Layout.bottomMargin: 10
+                }
+                Repeater {
+                    model: window.panes
+                    ItemDelegate {
+                        required property string modelData
+                        required property int index
+                        Layout.fillWidth: true
+                        implicitHeight: 34
+                        text: modelData
+                        highlighted: window.pane === index
+                        onClicked: window.pane = index
+                        background: Rectangle {
+                            radius: 6
+                            color: parent.highlighted ? palette.highlight :
+                                parent.hovered ? window.dividerColor : "transparent"
+                        }
+                        contentItem: Label {
+                            text: parent.text
+                            leftPadding: 8
+                            verticalAlignment: Text.AlignVCenter
+                            color: parent.highlighted ? palette.highlightedText : palette.windowText
+                        }
+                    }
+                }
+                Item { Layout.fillHeight: true }
+            }
         }
+
+        // Content
         ScrollView {
             id: scroll
             Layout.fillWidth: true; Layout.fillHeight: true
-            contentWidth: availableWidth; clip: true
+            contentWidth: availableWidth
+            clip: true
             ColumnLayout {
-                width: scroll.availableWidth; spacing: 20
-                GroupBox {
-                    title: "Provider"; Layout.fillWidth: true; visible: window.section === 1
-                    ColumnLayout {
-                        anchors.fill: parent; spacing: 10
-                        Label { text: "Provider" }
-                        ComboBox {
-                            id: provider; Layout.fillWidth: true; editable: true
-                            model: ["codex", "claude", "both", "enabled", "cursor", "gemini", "copilot", "antigravity", "custom", "all"]
-                            validator: RegularExpressionValidator { regularExpression: /^[a-z0-9-]{1,80}$/ }
+                width: scroll.availableWidth
+                spacing: 8
+
+                Label {
+                    text: window.panes[window.pane]
+                    font.pixelSize: 22; font.weight: Font.DemiBold
+                    Layout.leftMargin: 28; Layout.topMargin: 22; Layout.bottomMargin: 8
+                }
+                Label {
+                    visible: text !== ""
+                    text: desktop.configError
+                    color: "#d9534f"
+                    wrapMode: Text.Wrap
+                    Layout.fillWidth: true; Layout.leftMargin: 28; Layout.rightMargin: 28
+                }
+
+                // General
+                Section {
+                    visible: window.pane === 0
+                    SettingRow {
+                        title: qsTr("Language")
+                        description: qsTr("Language of CodexBar windows and menus.")
+                        ChoiceBox {
+                            values: ["system", "en", "ko"]
+                            // Language names stay in their own language so they can always be found.
+                            labels: [qsTr("System default"), "English", "한국어"]
+                            current: window.s.language
+                            onPicked: value => window.save({language: value})
                         }
-                        ColumnLayout {
-                            visible: provider.editText === "custom"
-                            Layout.fillWidth: true
-                            RowLayout {
-                                Layout.fillWidth: true
-                                ComboBox { id: available; model: desktop.providers; textRole: "displayName"; Layout.fillWidth: true }
-                                Button {
-                                    text: "Add"
-                                    enabled: available.currentIndex >= 0
-                                    onClicked: {
-                                        var id = desktop.providers[available.currentIndex].provider;
-                                        if (window.providerOrder.indexOf(id) < 0) window.providerOrder = window.providerOrder.concat([id]);
-                                    }
+                    }
+                    SettingRow {
+                        title: qsTr("Start at login")
+                        description: qsTr("Open CodexBar in the tray when you sign in.")
+                        Switch {
+                            checked: desktop.launchAtLogin
+                            onToggled: { desktop.setLaunchAtLogin(checked); checked = Qt.binding(() => desktop.launchAtLogin); }
+                        }
+                    }
+                    SettingRow {
+                        title: qsTr("Refresh usage")
+                        description: qsTr("How often usage is fetched in the background.")
+                        ChoiceBox {
+                            values: [60, 120, 300, 900, 1800]
+                            labels: [qsTr("Every minute"), qsTr("Every 2 minutes"), qsTr("Every 5 minutes"), qsTr("Every 15 minutes"), qsTr("Every 30 minutes")]
+                            current: window.s.refreshSeconds
+                            onPicked: value => window.save({refreshSeconds: value})
+                        }
+                    }
+                    SettingRow {
+                        title: qsTr("Refresh when opened")
+                        description: qsTr("Fetch fresh usage each time the dropdown opens.")
+                        SettingSwitch { key: "refreshOnOpen" }
+                    }
+                    SettingRow {
+                        title: qsTr("Service status")
+                        description: qsTr("Show provider outages from their status pages.")
+                        SettingSwitch { key: "showStatus" }
+                    }
+                    SettingRow {
+                        title: qsTr("Local spending")
+                        description: qsTr("Estimate cost from local session logs.")
+                        SettingSwitch { key: "showCosts" }
+                    }
+                }
+
+                // Providers
+                Section {
+                    visible: window.pane === 1
+                    ListModel {
+                        id: providerRows
+                        readonly property var ordered: window.orderedProviders
+
+                        // Preserve the delegate and its pending input while the catalog updates.
+                        function sync() {
+                            for (let index = 0; index < ordered.length; ++index) {
+                                const row = ordered[index];
+                                let existing = index;
+                                while (existing < count && get(existing).providerId !== row.provider)
+                                    ++existing;
+                                if (existing === count) {
+                                    insert(index, {providerId: row.provider, displayName: row.displayName});
+                                } else {
+                                    if (existing !== index)
+                                        move(existing, index, 1);
+                                    if (get(index).displayName !== row.displayName)
+                                        setProperty(index, "displayName", row.displayName);
                                 }
                             }
-                            Repeater {
-                                model: window.providerOrder
-                                RowLayout {
-                                    required property string modelData
-                                    required property int index
-                                    Layout.fillWidth: true
-                                    Label { text: Usage.providerName(modelData); Layout.fillWidth: true; wrapMode: Text.Wrap }
-                                    Button { text: "↑"; Accessible.name: "Move " + modelData + " up"; enabled: index > 0; onClicked: window.moveProvider(index, -1) }
-                                    Button { text: "↓"; Accessible.name: "Move " + modelData + " down"; enabled: index < window.providerOrder.length - 1; onClicked: window.moveProvider(index, 1) }
-                                    Button { text: "Remove"; onClicked: { var order = window.providerOrder.slice(); order.splice(index, 1); window.providerOrder = order; } }
-                                }
+                            if (count > ordered.length)
+                                remove(ordered.length, count - ordered.length);
+                        }
+
+                        onOrderedChanged: sync()
+                        Component.onCompleted: sync()
+                    }
+                    Repeater {
+                        model: providerRows
+                        SettingRow {
+                            id: providerRow
+                            required property string providerId
+                            required property string displayName
+                            readonly property int slot: window.enabledProviders.indexOf(providerId)
+                            title: displayName
+                            description: slot >= 0 ? qsTr("Shown #%1 in the dropdown").arg(slot + 1) : qsTr("Hidden")
+                            icon: "image://provider-icon/" + providerId + "?color=" + palette.windowText.toString().slice(1)
+                            ToolButton {
+                                text: "↑"; opacity: providerRow.slot >= 0 ? 1 : 0; enabled: providerRow.slot > 0
+                                Accessible.name: qsTr("Move %1 up").arg(providerRow.displayName)
+                                onClicked: window.moveProvider(providerRow.providerId, -1)
                             }
-                        }
-                        Label { text: "Choose custom to select and order providers, or enabled to follow your CLI configuration."; Layout.fillWidth: true; wrapMode: Text.Wrap; opacity: 0.65 }
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Label { text: "Source"; Layout.fillWidth: true }
-                            ComboBox { id: source; model: ["auto", "oauth", "cli", "api", "web"] }
-                        }
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Label { text: "Account (0 = default)"; Layout.fillWidth: true; wrapMode: Text.Wrap }
-                            SpinBox { enabled: !allAccounts.checked && ["custom", "both", "all", "enabled"].indexOf(provider.editText) < 0; id: account; from: 0; to: 999; editable: true }
-                        }
-                        Option { enabled: ["custom", "both", "all", "enabled"].indexOf(provider.editText) < 0; id: allAccounts; text: "All accounts" }
-                        Option { id: identity; text: "Show account identity" }
-                        RowLayout {
-                            Layout.fillWidth: true
-                            ComboBox { id: loginProvider; model: ["codex", "claude"]; Layout.fillWidth: true }
-                            Button { text: "Sign in…"; onClicked: { if (desktop.accountAction(loginProvider.currentText, "login")) window.feedback = "Finish signing in in the terminal, then refresh usage."; } }
-                            Button { text: "Sign out…"; onClicked: signOut.open() }
-                        }
-                        Label { text: "Sign-in opens your provider CLI in a terminal. Account selection above only changes displayed usage."; Layout.fillWidth: true; wrapMode: Text.Wrap; opacity: 0.65 }
-                    }
-                }
-                GroupBox {
-                    title: "Updates"; Layout.fillWidth: true; visible: window.section === 0
-                    ColumnLayout {
-                        anchors.fill: parent; spacing: 10
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Label { text: "Refresh every (seconds)"; Layout.fillWidth: true; wrapMode: Text.Wrap }
-                            SpinBox { id: interval; from: 60; to: 3600; stepSize: 60; editable: true }
-                        }
-                        Option { id: refreshOnOpen; text: "Refresh when opening usage" }
-                        Option { id: notices; text: "Notify about low quota, resets, and outages" }
-                        RowLayout {
-                            Layout.fillWidth: true; enabled: notices.checked
-                            Label { text: "Remaining quota threshold (%)"; Layout.fillWidth: true; wrapMode: Text.Wrap }
-                            SpinBox { id: threshold; from: 1; to: 99; editable: true }
-                        }
-                        Option { id: status; text: "Service status" }
-                    }
-                }
-                GroupBox {
-                    title: "Desktop"; Layout.fillWidth: true; visible: window.section === 0
-                    ColumnLayout {
-                        anchors.fill: parent; spacing: 10
-                        Button {
-                            text: desktop.launchAtLogin ? "Disable start at login" : "Enable start at login"
-                            onClicked: desktop.setLaunchAtLogin(!desktop.launchAtLogin)
-                        }
-                        Option { id: tray; text: "Tray icon" }
-                        Option { id: compactQuickView; text: "Use compact Quick View from the tray" }
-                        Label { text: "Optional with the Omarchy widget. CodexBar is also available in the application launcher."; Layout.fillWidth: true; wrapMode: Text.Wrap; opacity: 0.65 }
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Label { text: "Tray style"; Layout.fillWidth: true }
-                            ComboBox { id: trayStyle; model: ["meters", "icon"] }
-                        }
-                        Option { id: costs; text: "Local spending" }
-                    }
-                }
-                GroupBox {
-                    title: "Display"; Layout.fillWidth: true; visible: window.section === 0
-                    ColumnLayout {
-                        anchors.fill: parent; spacing: 10
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Label { text: "Quota"; Layout.fillWidth: true }
-                            ComboBox { id: quota; model: ["remaining", "used"] }
-                        }
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Label { text: "Reset time"; Layout.fillWidth: true }
-                            ComboBox { id: reset; model: ["countdown", "absolute", "both"] }
-                        }
-                        Option { id: theme; text: "Follow Omarchy theme colors" }
-                        Option { id: pace; text: "Show pace" }
-                        Option { id: barDetail; text: "Show session, weekly and pace in the bar" }
-                        Option { id: scopedCaps; text: "Show per-model caps in the bar" }
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Label { text: "Providers in the bar"; Layout.fillWidth: true; wrapMode: Text.Wrap }
-                            // Not editable: "All" is not a number, so typed text would need a parser
-                            // that handles both it and localized digits. The arrows cover 0 to 80.
-                            SpinBox {
-                                id: barProviders; from: 0; to: 80
-                                textFromValue: function(value, locale) {
-                                    return value === 0 ? "All" : Number(value).toLocaleString(locale, "f", 0)
+                            ToolButton {
+                                text: "↓"; opacity: providerRow.slot >= 0 ? 1 : 0
+                                enabled: providerRow.slot >= 0 && providerRow.slot < window.enabledProviders.length - 1
+                                Accessible.name: qsTr("Move %1 down").arg(providerRow.displayName)
+                                onClicked: window.moveProvider(providerRow.providerId, 1)
+                            }
+                            Switch {
+                                checked: providerRow.slot >= 0
+                                // The last displayed provider cannot be turned off.
+                                enabled: !(providerRow.slot >= 0 && window.enabledProviders.length === 1)
+                                onToggled: {
+                                    window.setProviderEnabled(providerRow.providerId, checked);
+                                    checked = Qt.binding(() => providerRow.slot >= 0);
                                 }
                             }
                         }
-                        Option { id: warnings; text: "Highlight low quota" }
                     }
                 }
-                GroupBox {
-                    title: "CLI"; Layout.fillWidth: true; visible: window.section === 2
-                    ColumnLayout {
-                        anchors.fill: parent; spacing: 10
-                        Label { text: "Executable" }
-                        TextField { id: executable; Layout.fillWidth: true; selectByMouse: true; placeholderText: "codexbar" }
+                Section {
+                    visible: window.pane === 1
+                    title: qsTr("Accounts")
+                    SettingRow {
+                        title: qsTr("Data source")
+                        description: qsTr("Auto tries each supported source in order.")
+                        ChoiceBox {
+                            values: ["auto", "oauth", "cli", "api", "web"]
+                            labels: [qsTr("Auto"), "OAuth", "CLI", "API", "Web"]
+                            current: window.s.source
+                            onPicked: value => window.save({source: value})
+                        }
+                    }
+                    SettingRow {
+                        title: qsTr("Show account identity")
+                        description: qsTr("Display the signed-in email and organization.")
+                        SettingSwitch { key: "showIdentity" }
+                    }
+                    SettingRow {
+                        title: "Codex"
+                        description: qsTr("Signs in through the Codex CLI in a terminal.")
+                        Button { text: qsTr("Sign in…"); onClicked: desktop.accountAction("codex", "login") }
+                        Button { text: qsTr("Sign out…"); onClicked: { signOut.provider = "codex"; signOut.open(); } }
+                    }
+                    SettingRow {
+                        title: "Claude"
+                        description: qsTr("Signs in through Claude Code in a terminal.")
+                        Button { text: qsTr("Sign in…"); onClicked: desktop.accountAction("claude", "login") }
+                        Button { text: qsTr("Sign out…"); onClicked: { signOut.provider = "claude"; signOut.open(); } }
                     }
                 }
-            }
-        }
-        Label { text: desktop.configError || window.feedback; visible: text !== ""; Layout.fillWidth: true; wrapMode: Text.Wrap }
-        RowLayout {
-            Layout.fillWidth: true
-            Label { text: "Closing windows keeps CodexBar running."; Layout.fillWidth: true; wrapMode: Text.Wrap; opacity: 0.65; font.pixelSize: 12 }
-            Button { text: "Cancel"; onClicked: window.hide() }
-            Button {
-                text: "Save"; highlighted: true
-                onClicked: {
-                    if (desktop.saveSettings({provider: provider.editText.trim(), source: source.currentText,
-                        accountIndex: account.value, allAccounts: allAccounts.checked, showIdentity: identity.checked,
-                        showCosts: costs.checked, showStatus: status.checked, notifications: notices.checked,
-                        notifyThreshold: threshold.value, refreshSeconds: interval.value,
-                        providerOrder: window.providerOrder, quotaDisplay: quota.currentText, resetDisplay: reset.currentText,
-                        followOmarchyTheme: theme.checked, showPace: pace.checked,
-                        showBarDetail: barDetail.checked, showScopedCaps: scopedCaps.checked, barProviders: barProviders.value, warningColors: warnings.checked, trayStyle: trayStyle.currentText,
-                        refreshOnOpen: refreshOnOpen.checked, showTray: tray.checked, compactQuickView: compactQuickView.checked, executable: executable.text.trim()})) window.feedback = "Settings saved";
+
+                // Notifications
+                Section {
+                    visible: window.pane === 2
+                    SettingRow {
+                        title: qsTr("Notifications")
+                        description: qsTr("Alert about low quota, resets, and outages.")
+                        SettingSwitch { key: "notifications" }
+                    }
+                    SettingRow {
+                        title: qsTr("Low quota threshold")
+                        description: qsTr("Warn when remaining quota drops to this percentage.")
+                        enabled: window.s.notifications || window.s.warningColors
+                        SpinBox {
+                            from: 1; to: 99; editable: true
+                            value: window.s.notifyThreshold
+                            textFromValue: (value, locale) => value + "%"
+                            valueFromText: (text, locale) => parseInt(text)
+                            onValueModified: window.save({notifyThreshold: value})
+                        }
+                    }
+                    SettingRow {
+                        title: qsTr("Highlight low quota")
+                        description: qsTr("Color bars that are under the threshold.")
+                        SettingSwitch { key: "warningColors" }
+                    }
                 }
+
+                // Display
+                Section {
+                    visible: window.pane === 3
+                    SettingRow {
+                        title: qsTr("Show quota as")
+                        description: qsTr("Percentage remaining or percentage used.")
+                        ChoiceBox {
+                            values: ["remaining", "used"]
+                            labels: [qsTr("Remaining"), qsTr("Used")]
+                            current: window.s.quotaDisplay
+                            onPicked: value => window.save({quotaDisplay: value})
+                        }
+                    }
+                    SettingRow {
+                        title: qsTr("Reset time")
+                        description: qsTr("How the next reset is written.")
+                        ChoiceBox {
+                            values: ["countdown", "absolute", "both"]
+                            labels: [qsTr("Countdown"), qsTr("Date and time"), qsTr("Both")]
+                            current: window.s.resetDisplay
+                            onPicked: value => window.save({resetDisplay: value})
+                        }
+                    }
+                    SettingRow {
+                        title: qsTr("Show pace")
+                        description: qsTr("Compare usage with the expected rate until reset.")
+                        SettingSwitch { key: "showPace" }
+                    }
+                    SettingRow {
+                        title: qsTr("Tray icon")
+                        description: qsTr("Usage meters or the CodexBar logo.")
+                        ChoiceBox {
+                            values: ["meters", "icon"]
+                            labels: [qsTr("Usage meters"), qsTr("Logo")]
+                            current: window.s.trayStyle
+                            onPicked: value => window.save({trayStyle: value})
+                        }
+                    }
+                    SettingRow {
+                        visible: !window.isWindows
+                        title: qsTr("Follow Omarchy theme")
+                        description: qsTr("Use the colors of the current Omarchy theme.")
+                        SettingSwitch { key: "followOmarchyTheme" }
+                    }
+                    SettingRow {
+                        visible: !window.isWindows
+                        title: qsTr("Detailed bar")
+                        description: qsTr("Show session, weekly and pace in the Omarchy bar.")
+                        SettingSwitch { key: "showBarDetail" }
+                    }
+                }
+
+                // Advanced
+                Section {
+                    visible: window.pane === 4
+                    SettingRow {
+                        title: "CodexBar CLI"
+                        description: qsTr("Path to %1 used to fetch usage.").arg(window.isWindows ? "codexbar.exe" : "codexbar")
+                        TextField {
+                            id: executable
+                            Layout.preferredWidth: 260
+                            text: window.s.executable
+                            selectByMouse: true
+                            onEditingFinished: if (text.trim() !== window.s.executable) window.save({executable: text.trim()})
+                        }
+                    }
+                    SettingRow {
+                        visible: !window.isWindows
+                        title: qsTr("Show tray icon")
+                        description: qsTr("Optional when the Omarchy widget is used.")
+                        SettingSwitch { key: "showTray" }
+                    }
+                }
+
+                // About
+                Section {
+                    visible: window.pane === 5
+                    SettingRow {
+                        title: "CodexBar"
+                        description: qsTr("Version %1").arg(Qt.application.version)
+                    }
+                    SettingRow {
+                        title: qsTr("Closing windows keeps CodexBar running")
+                        description: qsTr("Quit from the tray menu.")
+                    }
+                }
+                Item { Layout.preferredHeight: 20 }
             }
         }
     }
+
     Dialog {
         id: signOut
-        title: "Sign out of " + loginProvider.currentText + "?"
+        property string provider: "codex"
+        title: qsTr("Sign out of %1?").arg(Usage.providerName(provider))
         anchors.centerIn: parent
+        implicitWidth: 360
         modal: true
         standardButtons: Dialog.Cancel | Dialog.Ok
-        Label { text: "This signs out the provider CLI on this machine."; wrapMode: Text.Wrap; width: Math.min(window.width - 80, 350) }
-        onAccepted: desktop.accountAction(loginProvider.currentText, "logout")
+        Label { text: qsTr("This signs out the provider CLI on this computer."); wrapMode: Text.Wrap; width: signOut.availableWidth }
+        onAccepted: desktop.accountAction(provider, "logout")
     }
-    component Option: CheckBox {
+
+    // A titled card holding setting rows.
+    component Section: ColumnLayout {
+        property string title: ""
+        default property alias rows: card.data
         Layout.fillWidth: true
-        contentItem: Text {
-            text: parent.text
-            font: parent.font
-            color: parent.palette.windowText
-            leftPadding: parent.indicator.width + parent.spacing
-            verticalAlignment: Text.AlignVCenter
-            wrapMode: Text.Wrap
+        Layout.leftMargin: 28; Layout.rightMargin: 28; Layout.bottomMargin: 10
+        spacing: 6
+        Label {
+            visible: parent.title !== ""
+            text: parent.title
+            font.weight: Font.DemiBold
+            Layout.topMargin: 6
+        }
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: card.implicitHeight
+            radius: 8
+            color: window.cardColor
+            border.color: window.dividerColor
+            ColumnLayout { id: card; width: parent.width; spacing: 0 }
+        }
+    }
+
+    // Title and description on the left, controls on the right.
+    component SettingRow: Item {
+        id: row
+        property string title
+        property string description
+        property string icon: ""
+        default property alias controls: controlRow.data
+        Layout.fillWidth: true
+        implicitHeight: Math.max(56, textColumn.implicitHeight + 22)
+        Rectangle {
+            anchors.top: parent.top; width: parent.width; height: 1
+            color: window.dividerColor
+            visible: row.y > 0
+        }
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 16; anchors.rightMargin: 14
+            spacing: 12
+            Image {
+                visible: row.icon !== "" && status === Image.Ready
+                source: row.icon
+                sourceSize: Qt.size(40, 40)
+                Layout.preferredWidth: 20; Layout.preferredHeight: 20
+            }
+            ColumnLayout {
+                id: textColumn
+                Layout.fillWidth: true
+                spacing: 2
+                Label { text: row.title; Layout.fillWidth: true; elide: Text.ElideRight; textFormat: Text.PlainText }
+                Label {
+                    visible: text !== ""
+                    text: row.description
+                    color: window.secondaryText
+                    font.pixelSize: 12
+                    wrapMode: Text.Wrap
+                    Layout.fillWidth: true
+                    textFormat: Text.PlainText
+                }
+            }
+            RowLayout { id: controlRow; spacing: 6 }
+        }
+    }
+
+    // A switch bound to one boolean setting.
+    component SettingSwitch: Switch {
+        required property string key
+        checked: !!window.s[key]
+        onToggled: {
+            var change = {}; change[key] = checked;
+            window.save(change);
+            checked = Qt.binding(() => !!window.s[key]);
+        }
+    }
+
+    // A dropdown mapping display labels to stored values.
+    component ChoiceBox: ComboBox {
+        property var values: []
+        property var labels: []
+        property var current
+        signal picked(var value)
+        Layout.preferredWidth: 200
+        model: labels
+        currentIndex: Math.max(0, values.indexOf(current))
+        onActivated: index => {
+            picked(values[index]);
+            currentIndex = Qt.binding(() => Math.max(0, values.indexOf(current)));
         }
     }
 }

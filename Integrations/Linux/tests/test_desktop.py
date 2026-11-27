@@ -31,6 +31,8 @@ if args[0]=='config':
  print(json.dumps([{'provider':'codex','displayName':'Codex'},{'provider':'claude','displayName':'Claude'}])); sys.exit(0)
 with (root/'calls.jsonl').open('a') as log: log.write(json.dumps({'pid':os.getpid(),'args':args})+'\\n')
 time.sleep(state.get('delay',0))
+if provider in state.get('providerErrors', {}) and args[0] == 'usage':
+ print(json.dumps([state['providerErrors'][provider]])); sys.exit(1)
 if state.get('invalid') or state.get('failProvider')==provider: print('broken'); sys.exit(1)
 if args[0]=='cost':
  print(json.dumps([{'provider':'codex','historyCoverageIsEstablished':True,'last30DaysCostUSD':12,
@@ -207,11 +209,11 @@ else:
                       'primary': {'usedPercent': 25, 'windowMinutes': 300}},
             'status': {'description': 'Incident for private@example.com', 'indicator': 'minor'}
         }))
-        self.client('--configure', '{"provider":"claude","showIdentity":true}')
+        self.client('--configure', '{"provider":"claude","showIdentity":true,"language":"en"}')
         value = self.wait_for(lambda value: value.get('entries') and not value['busy']
                               and value['entries'][0].get('statusLevel') == 'minor')
         self.assertEqual(value['entries'][0]['plan'], 'Max [hidden email]')
-        self.assertEqual(value['entries'][0]['status'], 'Incident for [hidden email]')
+        self.assertEqual(value['entries'][0]['status'], 'Partial outage')
         self.assertNotIn('private@example.com', json.dumps(value))
 
     def test_spending_snapshot_recovers_after_failed_scan(self):
@@ -239,6 +241,9 @@ else:
         self.assertEqual([entry['text'] for entry in value['barEntries']], ['37%'])
         self.assertTrue(self.client('--configure', '{"showBarDetail":true}')['ok'])
         value = self.wait_for(lambda value: value['barEntries'][0]['text'] != '37%')
+        self.assertEqual([entry['text'] for entry in value['barEntries']], ['5H 37% · 7D 61%'])
+        self.assertTrue(self.client('--configure', '{"showPace":true}')['ok'])
+        value = self.client('--snapshot')
         self.assertEqual([entry['text'] for entry in value['barEntries']], ['5H 37% · 7D 61% · +14%'])
         self.assertTrue(self.client('--configure', '{"showScopedCaps":true}')['ok'])
         value = self.wait_for(lambda value: 'Fable' in value['barEntries'][0]['text'])
@@ -325,6 +330,34 @@ else:
         value = self.wait_for(lambda value: bool(value.get('error')))
         self.assertTrue(value['stale'])
         self.assertEqual(value['summary'], 'CX 60%')
+
+    def test_structured_provider_failure_preserves_usage_and_shows_guidance(self):
+        self.client('--configure', '{"provider":"custom","providerOrder":["codex","claude"],"language":"en"}')
+        self.wait_for(lambda value: len(value.get('entries', [])) == 2 and not value['busy'])
+        for row, expected in [
+            ({'provider': 'claude', 'error': {'kind': 'provider', 'code': 4, 'message': 'private@example.invalid'}},
+             'The usage request timed out. Check your connection and refresh.'),
+            ({'provider': 'claude', 'error': {'kind': 'provider', 'code': 3, 'reason': 'rateLimited',
+                                             'message': 'private@example.invalid'}},
+             'The provider is limiting usage requests. Wait a few minutes before refreshing.'),
+            ({'provider': 'cli', 'error': {'kind': 'config', 'code': 1, 'message': 'private@example.invalid'}},
+             'CodexBar could not load its CLI configuration.'),
+        ]:
+            (self.root / 'state.json').write_text(json.dumps({'providerErrors': {'claude': row}}))
+            self.client('--refresh')
+            value = self.wait_for(lambda value: not value['busy'] and len(value.get('entries', [])) == 2
+                                  and value['entries'][1]['error'] == expected)
+            self.assertTrue(value['stale'])
+            self.assertEqual([entry['provider'] for entry in value['entries']], ['codex', 'claude'])
+            self.assertEqual(value['entries'][0]['error'], '')
+            self.assertEqual(value['entries'][1]['windows'][0]['remaining'], 60)
+            self.assertNotIn('private@example.invalid', json.dumps(value))
+
+        (self.root / 'state.json').write_text('{}')
+        self.client('--refresh')
+        value = self.wait_for(lambda value: not value['busy'] and not value['error'])
+        self.assertFalse(value['stale'])
+        self.assertEqual(value['entries'][1]['error'], '')
 
     def test_quick_view_is_opt_in_and_never_scans_cost_on_open(self):
         calls = self.root / 'calls.jsonl'

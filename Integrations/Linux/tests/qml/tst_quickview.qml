@@ -52,6 +52,17 @@ TestCase {
         tryVerify(function() { return shown(desktop.costError); });
         verify(shown("Today $3.00  ·  Last 30 days $12.00"));
     }
+
+    function test_overviewShowsProviderFailureGuidance() {
+        var previousEntries = desktop.entries;
+        try {
+            desktop.entries = Usage.rows(JSON.stringify({provider: "codex", error: {kind: "provider", code: 2}}), false);
+            view.selectedIndex = -1;
+            tryVerify(function() { return shown("The provider CLI was not found. Install it and try again."); });
+        } finally {
+            desktop.entries = previousEntries;
+        }
+    }
     function test_partialCostShowsCoverageAndProviderError() {
         tryVerify(function() { return shown("History may be incomplete"); });
         verify(shown("Synthetic provider cost error"));

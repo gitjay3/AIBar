@@ -57,6 +57,8 @@ signals:
     void changed();
     void settingsChanged();
     void windowRequested(const QString &page);
+    // Windows has no freedesktop notification service; the tray icon shows these instead.
+    void notificationRequested(const QString &title, const QString &body);
 
 private:
     QJSEngine m_engine;
@@ -79,6 +81,7 @@ private:
     int m_generation = 0;
     bool m_configBlocked = false;
     void loadSettings(const QString &cliOverride);
+    QString cliExecutable() const;
     bool validate(QVariantMap &settings);
     void probe(QProcess &process, const QStringList &command, bool cost);
     void updateNotifications(const QVariantList &entries);

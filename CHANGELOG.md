@@ -2,6 +2,10 @@
 
 ## 0.85.1 — Unreleased
 
+- Windows: keep Claude's OAuth error when Auto has no supported fallback, and explain usage rate limits in the tray.
+- Windows: keep the default bundled CLI path portable when saving desktop settings.
+- Windows: fix a sign-out dialog layout loop when changing the desktop language.
+
 ## 0.85.0 — 2026-11-21
 
 ### Highlights

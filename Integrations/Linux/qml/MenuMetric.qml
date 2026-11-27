@@ -17,17 +17,17 @@ ColumnLayout {
     property color trackColor
     readonly property int amount: Usage.quotaValue(metric.remaining, quotaDisplay)
     readonly property bool warning: warningColors && metric.remaining <= notifyThreshold
-    spacing: 6
+    spacing: 5
     Layout.fillWidth: true
 
     RowLayout {
         Layout.fillWidth: true
         spacing: 8
         Label {
-            text: root.metric.label
+            text: root.metric.label + "  " + (root.quotaDisplay === "used" ? qsTr("%1% used") : qsTr("%1% left")).arg(root.amount)
             color: root.primaryText
-            font.pixelSize: 15
-            font.weight: Font.DemiBold
+            font.pixelSize: 13
+            font.weight: Font.Medium
             elide: Text.ElideRight
             Layout.fillWidth: true
             textFormat: Text.PlainText
@@ -35,7 +35,7 @@ ColumnLayout {
         Label {
             text: Usage.resetText(root.metric.resetsAt, clock.now, root.resetDisplay)
             color: root.secondaryText
-            font.pixelSize: 12
+            font.pixelSize: 11
             horizontalAlignment: Text.AlignRight
             wrapMode: Text.Wrap
             Layout.maximumWidth: root.width * 0.48
@@ -45,12 +45,12 @@ ColumnLayout {
     Rectangle {
         id: track
         Layout.fillWidth: true
-        height: 7
-        radius: height / 2
+        implicitHeight: 6
+        radius: 3
         color: root.trackColor
         Accessible.role: Accessible.ProgressBar
-        Accessible.name: root.metric.label + ": " + root.amount + "% " +
-            (root.quotaDisplay === "used" ? "used" : "left")
+        Accessible.name: root.metric.label + ": " +
+            (root.quotaDisplay === "used" ? qsTr("%1% used") : qsTr("%1% left")).arg(root.amount)
         Rectangle {
             width: track.width * Math.max(0, Math.min(100, root.amount)) / 100
             height: parent.height
@@ -60,16 +60,10 @@ ColumnLayout {
     }
     Label {
         Layout.fillWidth: true
-        text: root.amount + "% " + (root.quotaDisplay === "used" ? "used" : "left")
-        color: root.primaryText
-        font.pixelSize: 13
-    }
-    Label {
-        Layout.fillWidth: true
         visible: root.showPace && text !== ""
         text: root.metric.pace || ""
         color: root.secondaryText
-        font.pixelSize: 12
+        font.pixelSize: 11
         wrapMode: Text.Wrap
         textFormat: Text.PlainText
     }

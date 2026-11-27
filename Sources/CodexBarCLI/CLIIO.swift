@@ -185,6 +185,8 @@ extension CodexBarCLI {
         Glibc.exit(code)
         #elseif canImport(Musl)
         Musl.exit(code)
+        #else
+        Foundation.exit(code)
         #endif
     }
 }

@@ -4,6 +4,8 @@ import Foundation
 import SQLite3
 #elseif canImport(CSQLite3)
 import CSQLite3
+#elseif canImport(CWinSQLite3)
+import CWinSQLite3
 #endif
 
 /// Imports usage metadata into the existing cost store. Source reads never write to OpenCode.
@@ -201,7 +203,7 @@ enum OpenCodeLocalHistoryAdapter {
     }
 }
 
-#if canImport(SQLite3) || canImport(CSQLite3)
+#if canImport(SQLite3) || canImport(CSQLite3) || canImport(CWinSQLite3)
 extension OpenCodeLocalHistoryAdapter {
     static func runPass(
         databaseURL: URL,
@@ -589,7 +591,7 @@ extension OpenCodeLocalHistoryAdapter {
 }
 #endif
 
-#if canImport(SQLite3) || canImport(CSQLite3)
+#if canImport(SQLite3) || canImport(CSQLite3) || canImport(CWinSQLite3)
 extension OpenCodeLocalHistoryAdapter {
     final class ReadBudget {
         enum Limit: Error { case deadline, instructions }
@@ -905,7 +907,7 @@ extension OpenCodeLocalHistoryAdapter {
     }
 }
 
-#if canImport(SQLite3) || canImport(CSQLite3)
+#if canImport(SQLite3) || canImport(CSQLite3) || canImport(CWinSQLite3)
 extension OpenCodeLocalHistoryAdapter {
     static func reportEntries(
         from aggregates: [CostUsageStoreFileDayAggregate],

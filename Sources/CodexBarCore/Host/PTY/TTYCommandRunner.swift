@@ -160,6 +160,8 @@ enum TTYProcessTreeTerminator {
         let childCount = proc_listchildpids(parentPID, &pids, byteCount)
         guard childCount > 0 else { return [] }
         return Array(pids.prefix(min(Int(childCount), pids.count))).filter { $0 > 0 }
+        #elseif os(Windows)
+        return WindowsProcessTable.childPIDs(of: parentPID)
         #else
         let taskPath = "/proc/\(parentPID)/task"
         guard let taskIDs = try? FileManager.default.contentsOfDirectory(atPath: taskPath) else { return [] }
@@ -173,7 +175,7 @@ enum TTYProcessTreeTerminator {
         #endif
     }
 
-    #if !canImport(Darwin)
+    #if !canImport(Darwin) && !os(Windows)
     /// Reads a procfs file with plain `read(2)`.
     ///
     /// Most `/proc/<pid>/task/<tid>/children` files are empty, and Foundation's file readers leak their 4 KB
@@ -206,6 +208,9 @@ enum TTYProcessTreeTerminator {
         #if canImport(Darwin)
         guard let info = DarwinProcessEnumerator.processInfo(pid: pid) else { return nil }
         let startToken = UInt64(info.pbi_start_tvsec) * 1_000_000 + UInt64(info.pbi_start_tvusec)
+        return ProcessIdentity(pid: pid, startToken: startToken)
+        #elseif os(Windows)
+        guard let startToken = WindowsProcessTable.creationTime(of: pid) else { return nil }
         return ProcessIdentity(pid: pid, startToken: startToken)
         #else
         guard let stat = try? String(contentsOfFile: "/proc/\(pid)/stat", encoding: .utf8),
@@ -263,9 +268,11 @@ public struct TTYCommandRunner {
     private static let log = CodexBarLog.logger(LogCategories.ttyRunner)
     private static let postExitDrainTimeout: TimeInterval = 1
 
+    #if !os(Windows)
     @TaskLocal static var allocatePTY: @Sendable (inout Int32, inout Int32, inout winsize) -> Int32 = {
         openpty(&$0, &$1, nil, nil, &$2)
     }
+    #endif
 
     @TaskLocal static var beforeInitialReadForTesting: (@Sendable (SpawnedProcessGroup) throws -> Void)?
 
@@ -467,6 +474,13 @@ public struct TTYCommandRunner {
             Self.log.warning("PTY binary not found", metadata: ["binary": binary])
             throw Error.binaryNotFound(binary)
         }
+        #if os(Windows)
+        // Interactive PTY probes need ConPTY on Windows; callers fall back to non-PTY sources.
+        _ = resolved
+        _ = script
+        _ = onURLDetected
+        throw Error.launchFailed("Interactive terminal probes are not supported on Windows yet.")
+        #else
 
         let binaryName = URL(fileURLWithPath: resolved).lastPathComponent
         Self.log.debug(
@@ -1052,6 +1066,7 @@ public struct TTYCommandRunner {
             .deadlineExceeded
         }
         return Result(text: text, completion: completion)
+        #endif
     }
 
     // swiftlint:enable function_body_length
@@ -1108,7 +1123,7 @@ extension TTYCommandRunner {
         _ tool: String,
         environment: [String: String] = ProcessInfo.processInfo.environment) -> String?
     {
-        if tool.contains("/") {
+        if PathList.containsPathSeparator(tool) {
             return BinaryLocator.find(tool, in: [], fileManager: .default)
         }
         if let cli = ProviderDescriptorRegistry.all.first(where: { $0.cli.name == tool })?.cli,
@@ -1123,7 +1138,7 @@ extension TTYCommandRunner {
             purposes: [.tty, .nodeTooling],
             env: environment,
             loginPATH: loginPATH)
-        return BinaryLocator.find(tool, in: path.split(separator: ":").map(String.init), fileManager: .default)
+        return BinaryLocator.find(tool, in: PathList.entries(path), fileManager: .default)
     }
 
     private static func providerTTYLaunch(
@@ -1176,11 +1191,13 @@ extension TTYCommandRunner {
         home: String = NSHomeDirectory()) -> [String: String]
     {
         var env = baseEnv
-        env["PATH"] = PathBuilder.effectivePATH(
-            purposes: [.tty, .nodeTooling],
-            env: baseEnv,
-            loginPATH: loginPATH,
-            home: home)
+        PathList.set(
+            PathBuilder.effectivePATH(
+                purposes: [.tty, .nodeTooling],
+                env: baseEnv,
+                loginPATH: loginPATH,
+                home: home),
+            in: &env)
         if env["HOME"]?.isEmpty ?? true {
             env["HOME"] = home
         }

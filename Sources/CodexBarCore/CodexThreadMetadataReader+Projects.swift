@@ -2,6 +2,8 @@
 import SQLite3
 #elseif canImport(CSQLite3)
 import CSQLite3
+#elseif canImport(CWinSQLite3)
+import CWinSQLite3
 #endif
 import Foundation
 
@@ -12,7 +14,7 @@ extension CodexThreadMetadataReader {
     func projectMetadata(for paths: Set<String>, sessionIDs: Set<String> = []) -> ProjectMetadata {
         let fallback: ProjectMetadata = ([:], paths, sessionIDs)
         guard !paths.isEmpty || !sessionIDs.isEmpty else { return fallback }
-        #if canImport(SQLite3) || canImport(CSQLite3)
+        #if canImport(SQLite3) || canImport(CSQLite3) || canImport(CWinSQLite3)
         var handle: OpaquePointer?
         guard sqlite3_open_v2(self.databaseURL.path, &handle, SQLITE_OPEN_READONLY, nil) == SQLITE_OK,
               let database = handle
@@ -46,7 +48,7 @@ extension CodexThreadMetadataReader {
         #endif
     }
 
-    #if canImport(SQLite3) || canImport(CSQLite3)
+    #if canImport(SQLite3) || canImport(CSQLite3) || canImport(CWinSQLite3)
     private static func projectRoots(_ database: OpaquePointer) -> [(id: String?, name: String?, path: String)]? {
         let query = """
         SELECT p.id, p.name, r.path FROM project_roots r

@@ -13,7 +13,8 @@ let sweetCookieKitDependency: Package.Dependency =
 let sqlite3LibDir = ProcessInfo.processInfo.environment["CODEXBAR_SQLITE3_LIB_DIR"]?
     .trimmingCharacters(in: .whitespacesAndNewlines)
 let sqlite3LinkerSettings: [LinkerSetting] = if let sqlite3LibDir, !sqlite3LibDir.isEmpty {
-    [.unsafeFlags(["-L\(sqlite3LibDir)"], .when(platforms: [.linux]))]
+    // Windows: SweetCookieKit links `sqlite3` unconditionally; Scripts/windows/build.ps1 stages winsqlite3.lib here.
+    [.unsafeFlags(["-L\(sqlite3LibDir)"], .when(platforms: [.linux, .windows]))]
 } else {
     []
 }
@@ -43,15 +44,26 @@ let package = Package(
 
         return products
     }(),
-    dependencies: [
-        .package(url: "https://github.com/sparkle-project/Sparkle", from: "2.10.1"),
-        .package(url: "https://github.com/steipete/Commander", from: "0.3.1"),
-        .package(url: "https://github.com/apple/swift-crypto.git", from: "5.1.2"),
-        .package(url: "https://github.com/apple/swift-log", from: "1.17.2"),
-        .package(url: "https://github.com/sindresorhus/KeyboardShortcuts", from: "3.1.0"),
-        .package(url: "https://github.com/zats/Vortex", revision: "ef5392088d4aeb255c4eee83157dbdafcd31bf07"),
-        sweetCookieKitDependency,
-    ],
+    dependencies: {
+        var dependencies: [Package.Dependency] = [
+            .package(url: "https://github.com/steipete/Commander", from: "0.3.1"),
+            .package(url: "https://github.com/apple/swift-crypto.git", from: "5.1.2"),
+            .package(url: "https://github.com/apple/swift-log", from: "1.17.2"),
+            sweetCookieKitDependency,
+        ]
+
+        // App-only dependencies. Windows cannot extract Sparkle's symlinked xcframework,
+        // and none of these are used by the cross-platform CLI targets.
+        #if !os(Windows)
+        dependencies.append(contentsOf: [
+            .package(url: "https://github.com/sparkle-project/Sparkle", from: "2.10.1"),
+            .package(url: "https://github.com/sindresorhus/KeyboardShortcuts", from: "3.1.0"),
+            .package(url: "https://github.com/zats/Vortex", revision: "ef5392088d4aeb255c4eee83157dbdafcd31bf07"),
+        ])
+        #endif
+
+        return dependencies
+    }(),
     targets: {
         var targets: [Target] = [
             .target(
@@ -72,11 +84,16 @@ let package = Package(
                     .apt(["libsqlite3-dev"]),
                     .brew(["sqlite3"]),
                 ]),
+            // Windows links the OS-provided winsqlite3 from the Windows SDK; no extra install is needed.
+            .systemLibrary(
+                name: "CWinSQLite3",
+                path: "Sources/CWinSQLite3"),
             .target(
                 name: "CodexBarCore",
                 dependencies: [
                     "CQuickJS",
                     .target(name: "CSQLite3", condition: .when(platforms: [.linux])),
+                    .target(name: "CWinSQLite3", condition: .when(platforms: [.windows])),
                     .product(name: "Crypto", package: "swift-crypto"),
                     .product(name: "Logging", package: "swift-log"),
                     .product(name: "SweetCookieKit", package: "SweetCookieKit"),

@@ -3,7 +3,9 @@ import Foundation
 import FoundationNetworking
 #endif
 #if canImport(CoreFoundation)
+#if canImport(CoreFoundation)
 import CoreFoundation
+#endif
 #endif
 
 public enum VeniceWebUsageFetcher {

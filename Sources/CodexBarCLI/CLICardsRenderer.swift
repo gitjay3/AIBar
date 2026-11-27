@@ -6,6 +6,8 @@ import Glibc
 import Musl
 #elseif canImport(Darwin)
 import Darwin
+#elseif os(Windows)
+import WinSDK
 #endif
 
 struct CLICardMetric: Sendable, Equatable {
@@ -115,9 +117,15 @@ enum CLICardsRenderer {
 
     private static func terminalColumnCountFromTTY(fileDescriptor: Int32 = STDOUT_FILENO) -> Int? {
         guard isatty(fileDescriptor) == 1 else { return nil }
+        #if os(Windows)
+        var info = CONSOLE_SCREEN_BUFFER_INFO()
+        guard GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &info) else { return nil }
+        let columns = Int(info.srWindow.Right - info.srWindow.Left) + 1
+        #else
         var windowSize = winsize(ws_row: 0, ws_col: 0, ws_xpixel: 0, ws_ypixel: 0)
         guard ioctl(fileDescriptor, UInt(TIOCGWINSZ), &windowSize) == 0 else { return nil }
         let columns = Int(windowSize.ws_col)
+        #endif
         return columns > 0 ? columns : nil
     }
 

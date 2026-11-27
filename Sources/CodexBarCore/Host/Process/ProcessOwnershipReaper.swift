@@ -13,6 +13,11 @@ struct ProcessOwnershipReaper: Sendable {
     let marker = UUID().uuidString
 
     func reap(processGroup: pid_t? = nil) {
+        #if os(Windows)
+        // Windows cannot read another process's environment block without debugging rights, so ownership
+        // markers cannot be verified; the caller's tree termination already covers the launched process tree.
+        _ = processGroup
+        #else
         // A live marked member must still witness group ownership after the leader exits.
         if let processGroup {
             self.signalGroup(processGroup, signal: SIGTERM)
@@ -32,8 +37,10 @@ struct ProcessOwnershipReaper: Sendable {
         for identity in self.ownedProcesses() {
             Self.signal(identity, SIGKILL, owns: self.owns)
         }
+        #endif
     }
 
+    #if !os(Windows)
     private func signalGroup(_ group: pid_t, signal: Int32) {
         guard group > 0, group != getpgrp() else { return }
         for identity in self.ownedProcesses() where getpgid(identity.pid) == group {
@@ -69,6 +76,7 @@ struct ProcessOwnershipReaper: Sendable {
         #endif
         return environment?[Self.environmentKey] == self.marker
     }
+    #endif
 
     /// Revalidate at each signal, including escalation: a cached PID is never authority to kill.
     static func signal(

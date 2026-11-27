@@ -3,7 +3,7 @@ import Foundation
 import Musl
 #elseif canImport(Glibc)
 import Glibc
-#else
+#elseif canImport(Darwin)
 import Darwin
 #endif
 

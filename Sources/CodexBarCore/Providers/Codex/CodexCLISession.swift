@@ -227,11 +227,16 @@ actor CodexCLISession {
 
         var primaryFD: Int32 = -1
         var secondaryFD: Int32 = -1
+        #if os(Windows)
+        // The /status TUI probe needs a PTY; Windows uses the OAuth and app-server sources instead.
+        throw SessionError.launchFailed("Interactive Codex sessions are not supported on Windows yet.")
+        #else
         var win = winsize(ws_row: options.rows, ws_col: options.cols, ws_xpixel: 0, ws_ypixel: 0)
         guard openpty(&primaryFD, &secondaryFD, nil, nil, &win) == 0 else {
             throw SessionError.launchFailed("openpty failed")
         }
         _ = fcntl(primaryFD, F_SETFL, O_NONBLOCK)
+        #endif
 
         let primaryHandle = FileHandle(fileDescriptor: primaryFD, closeOnDealloc: true)
         let secondaryHandle = FileHandle(fileDescriptor: secondaryFD, closeOnDealloc: true)

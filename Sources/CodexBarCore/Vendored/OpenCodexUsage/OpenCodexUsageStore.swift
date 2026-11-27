@@ -2,6 +2,8 @@
 import SQLite3
 #elseif canImport(CSQLite3)
 import CSQLite3
+#elseif canImport(CWinSQLite3)
+import CWinSQLite3
 #endif
 #if canImport(CryptoKit)
 import CryptoKit

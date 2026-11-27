@@ -825,6 +825,14 @@ actor AntigravityCLISession {
 
 // MARK: - Production Process Implementation
 
+#if os(Windows)
+/// The Antigravity CLI probe drives a PTY; Windows falls back to the local server and OAuth sources.
+struct AntigravityPTYProcessLauncher: AntigravityCLIProcessLaunching {
+    func launch(binary _: String) throws -> any AntigravityCLIProcessHandle {
+        throw AntigravityCLISession.SessionError.launchFailed("Interactive Antigravity sessions need a PTY.")
+    }
+}
+#else
 struct AntigravityPTYProcessLauncher: AntigravityCLIProcessLaunching {
     static func defaultSignalsForSpawn() -> sigset_t {
         var signals = sigset_t()
@@ -1109,6 +1117,7 @@ final class AntigravitySpawnedPTYProcessHandle: AntigravityCLIProcessHandle, @un
         }
     }
 }
+#endif
 
 // MARK: - Production Stale Session Identity + Storage
 
@@ -1120,6 +1129,9 @@ struct AntigravityProcessIdentityProvider: AntigravityCLIProcessIdentityProvidin
     func ownerUserID(for pid: pid_t) -> UInt32? {
         #if canImport(Darwin)
         return DarwinProcessEnumerator.processInfo(pid: pid)?.pbi_uid
+        #elseif os(Windows)
+        // Only same-user processes can be opened for query here, matching the shim's uid 0.
+        return WindowsProcessTable.creationTime(of: pid) == nil ? nil : Self.currentUserID
         #else
         guard let status = try? String(contentsOfFile: "/proc/\(pid)/status", encoding: .utf8),
               let uidLine = status.split(separator: "\n").first(where: { $0.hasPrefix("Uid:") }),
@@ -1137,6 +1149,12 @@ struct AntigravityProcessIdentityProvider: AntigravityCLIProcessIdentityProvidin
         guard let executablePath = DarwinProcessEnumerator.executablePath(pid: pid),
               let info = DarwinProcessEnumerator.processInfo(pid: pid) else { return nil }
         let startEpoch = TimeInterval(info.pbi_start_tvsec) + (TimeInterval(info.pbi_start_tvusec) / 1_000_000)
+        return AntigravityCLIProcessIdentity(executablePath: executablePath, startEpoch: startEpoch)
+        #elseif os(Windows)
+        guard let executablePath = WindowsProcessTable.executablePath(of: pid),
+              let creation = WindowsProcessTable.creationTime(of: pid) else { return nil }
+        // FILETIME counts 100 ns ticks from 1601-01-01.
+        let startEpoch = TimeInterval(creation) / 10_000_000 - 11_644_473_600
         return AntigravityCLIProcessIdentity(executablePath: executablePath, startEpoch: startEpoch)
         #else
         let procDirectory = "/proc/\(pid)"

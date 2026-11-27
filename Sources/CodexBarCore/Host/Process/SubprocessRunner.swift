@@ -165,7 +165,9 @@ public enum SubprocessRunner {
         process.executableURL = executableURL
         process.arguments = arguments
         var launchEnvironment = environment
-        launchEnvironment["PATH"] = PathBuilder.effectivePATH(purposes: [.tty], env: environment, loginPATH: nil)
+        PathList.set(
+            PathBuilder.effectivePATH(purposes: [.tty], env: environment, loginPATH: nil),
+            in: &launchEnvironment)
         let ownership = reapDescendants ? ProcessOwnershipReaper() : nil
         process.environment = ownership
             .map { launchEnvironment.merging([ProcessOwnershipReaper.environmentKey: $0.marker]) { _, new in new } } ??

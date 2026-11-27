@@ -3,6 +3,8 @@ import Foundation
 import SQLite3
 #elseif canImport(CSQLite3)
 import CSQLite3
+#elseif canImport(CWinSQLite3)
+import CWinSQLite3
 #endif
 
 extension AntigravityLocalReader {
@@ -29,7 +31,7 @@ extension AntigravityLocalReader {
         return result
     }
 
-    #if canImport(SQLite3) || canImport(CSQLite3)
+    #if canImport(SQLite3) || canImport(CSQLite3) || canImport(CWinSQLite3)
     private final class SQLProgress {
         let budget: Budget
         var failure: Error?
@@ -99,7 +101,7 @@ extension AntigravityLocalReader {
         return source
     }
 
-    #if canImport(SQLite3) || canImport(CSQLite3)
+    #if canImport(SQLite3) || canImport(CSQLite3) || canImport(CWinSQLite3)
     /// Opens the database for the given mode. A failed open leaves no handle behind.
     private static func openDatabase(
         _ url: URL,
@@ -131,7 +133,7 @@ extension AntigravityLocalReader {
     #endif
 
     private static func readDatabase(_ url: URL, budget: Budget, mode: OpenMode) throws -> DatabaseAttempt {
-        #if canImport(SQLite3) || canImport(CSQLite3)
+        #if canImport(SQLite3) || canImport(CSQLite3) || canImport(CWinSQLite3)
         let opened = self.openDatabase(url, mode: mode, budget: budget)
         guard let database = opened.database else {
             return DatabaseAttempt(SourceResult(isComplete: false), cannotOpen: opened.status == SQLITE_CANTOPEN)
@@ -267,7 +269,7 @@ extension AntigravityLocalReader {
         #endif
     }
 
-    #if canImport(SQLite3) || canImport(CSQLite3)
+    #if canImport(SQLite3) || canImport(CSQLite3) || canImport(CWinSQLite3)
     private struct PendingTimestampRow {
         let row: Int64
         let stepUUID: String

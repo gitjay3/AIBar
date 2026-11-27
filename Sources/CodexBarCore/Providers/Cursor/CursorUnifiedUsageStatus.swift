@@ -27,9 +27,11 @@ public struct CursorUnifiedUsageStatus: Decodable, Sendable {
     }
 }
 
+#if os(macOS) || os(Linux)
 extension CursorUsageSummary {
     var usesUnifiedPersonalBilling: Bool {
         self.membershipType?.lowercased().hasPrefix("unified_") == true
             && self.limitType?.lowercased() == "user"
     }
 }
+#endif

@@ -104,7 +104,13 @@ public enum OpenCodexUsageParser {
         defer { try? handle.close() }
 
         var status = stat()
-        guard fstat(handle.fileDescriptor, &status) == 0 else {
+        #if os(Windows)
+        // FileHandle exposes no CRT descriptor on Windows; stat the open path instead.
+        let statResult = stat(fileURL.path, &status)
+        #else
+        let statResult = fstat(handle.fileDescriptor, &status)
+        #endif
+        guard statResult == 0 else {
             throw Self.posixError(errno, path: fileURL.path)
         }
         let fileIdentity = "\(status.st_dev):\(status.st_ino)"

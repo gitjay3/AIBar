@@ -325,6 +325,12 @@ final class CLILocalHTTPServer: @unchecked Sendable {
         self.stateLock.unlock()
     }
 
+    #if os(Windows)
+    func run(onListening _: @Sendable () -> Void = {}) async throws {
+        // The loopback server uses BSD sockets; a Winsock port is not implemented yet.
+        throw CocoaError(.featureUnsupported)
+    }
+    #else
     func run(onListening: @Sendable () -> Void = {}) async throws {
         ignoreSIGPIPE()
 
@@ -460,8 +466,10 @@ final class CLILocalHTTPServer: @unchecked Sendable {
         self.listeningFD = nil
         return true
     }
+    #endif
 }
 
+#if !os(Windows)
 private func handleClient(
     _ clientFD: Int32,
     allowedHosts: CLILocalHTTPAllowedHosts,
@@ -591,3 +599,4 @@ private func closeSocket(_ fd: Int32) {
     Musl.close(fd)
     #endif
 }
+#endif

@@ -28,9 +28,17 @@ public struct OpenAIDashboardSnapshot: Codable, Equatable, Sendable {
     public let subscriptionRenewsAt: Date?
     public let updatedAt: Date
 
+    #if os(Windows)
+    // Swift 6.4.x SimplifyCFG asserts on this getter in optimized builds (swiftlang/swift#92192).
+    @_optimize(none)
     public var requiresWorkspaceBalanceScope: Bool {
         self.balanceIsWorkspace == true || (self.creditsAvailable == true && self.creditsRemaining == nil)
     }
+    #else
+    public var requiresWorkspaceBalanceScope: Bool {
+        self.balanceIsWorkspace == true || (self.creditsAvailable == true && self.creditsRemaining == nil)
+    }
+    #endif
 
     public init(
         signedInEmail: String?,

@@ -70,6 +70,19 @@ public struct CLIUsageCache: Codable, Sendable {
         return base.appendingPathComponent("CodexBar/CLIUsageCache/usage.json", isDirectory: false)
     }
 
+    #if os(Windows)
+    /// Windows has no menu bar app writing this cache, and the POSIX owner/mode checks do not apply.
+    public static func write(_ cache: CLIUsageCache, to url: URL = defaultURL()) throws {
+        _ = cache
+        _ = url
+        throw CocoaError(.featureUnsupported)
+    }
+
+    public static func load(from url: URL = defaultURL()) -> CLIUsageCache? {
+        _ = url
+        return nil
+    }
+    #else
     /// Atomic write of a `0600` file inside a same-user `0700` directory (never a symlink).
     public static func write(
         _ cache: CLIUsageCache,
@@ -109,6 +122,7 @@ public struct CLIUsageCache: Codable, Sendable {
         decoder.dateDecodingStrategy = .iso8601
         return try? decoder.decode(CLIUsageCache.self, from: data)
     }
+    #endif
 
     public func hit(for provider: UsageProvider, now: Date = Date()) -> Hit? {
         guard let entry = self.entries.first(where: { $0.provider == provider.rawValue }),

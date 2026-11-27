@@ -310,6 +310,11 @@ actor ClaudeCLISession {
 
         var primaryFD: Int32 = -1
         var secondaryFD: Int32 = -1
+        #if os(Windows)
+        // The interactive /usage probe needs a PTY; Windows uses the OAuth source instead.
+        // Not launchFailed: callers map that to "Claude CLI is not installed", which is wrong here.
+        throw SessionError.ioFailed("interactive Claude sessions are not supported on Windows yet; use the OAuth source.")
+        #else
         var win = winsize(
             ws_row: UInt16(ClaudeCLIScreen.rows),
             ws_col: UInt16(ClaudeCLIScreen.columns),
@@ -320,6 +325,7 @@ actor ClaudeCLISession {
             throw SessionError.launchFailed("openpty failed")
         }
         _ = fcntl(primaryFD, F_SETFL, O_NONBLOCK)
+        #endif
 
         let primaryHandle = FileHandle(fileDescriptor: primaryFD, closeOnDealloc: true)
         let secondaryHandle = FileHandle(fileDescriptor: secondaryFD, closeOnDealloc: true)

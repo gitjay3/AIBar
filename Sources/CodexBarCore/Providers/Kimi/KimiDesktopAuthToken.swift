@@ -4,6 +4,8 @@ import Foundation
 import SQLite3
 #elseif canImport(CSQLite3)
 import CSQLite3
+#elseif canImport(CWinSQLite3)
+import CWinSQLite3
 #endif
 
 /// Read-only access to the official Kimi Desktop Chromium cookie store.
@@ -20,7 +22,7 @@ public enum KimiDesktopAuthToken: Sendable {
             .appendingPathComponent("Cookies", isDirectory: false)
     }
 
-    #if canImport(SQLite3) || canImport(CSQLite3)
+    #if canImport(SQLite3) || canImport(CSQLite3) || canImport(CWinSQLite3)
     public static func load(
         region: KimiRegion = .china,
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser) -> String?

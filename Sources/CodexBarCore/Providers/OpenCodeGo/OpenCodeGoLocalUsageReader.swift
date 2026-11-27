@@ -4,6 +4,8 @@ import Foundation
 import SQLite3
 #elseif canImport(CSQLite3)
 import CSQLite3
+#elseif canImport(CWinSQLite3)
+import CWinSQLite3
 #endif
 
 public enum OpenCodeGoLocalUsageError: LocalizedError, Sendable, Equatable {

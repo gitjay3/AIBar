@@ -6,6 +6,8 @@ import Crypto
 import Foundation
 #if canImport(SQLite3)
 import SQLite3
+#elseif canImport(CWinSQLite3)
+import CWinSQLite3
 #else
 import CSQLite3
 #endif

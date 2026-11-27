@@ -199,12 +199,17 @@ extension CodexBarCLI {
         guard let urlString,
               let baseURL = URL(string: urlString) else { return nil }
         do {
-            let status = try await ProviderStatusFetcher.fetchStatus(from: baseURL, transport: transport)
+            let summary = try await ProviderStatusFetcher.fetchStatusSummary(from: baseURL, transport: transport)
+            let affected = (summary.components ?? [])
+                .flatMap { $0.isGroup ? $0.children : [$0] }
+                .filter(\.indicator.hasIssue)
+                .map(\.name)
             return ProviderStatusPayload(
-                indicator: status.indicator,
-                description: status.description,
-                updatedAt: status.updatedAt,
-                url: urlString)
+                indicator: summary.status.indicator,
+                description: summary.status.description,
+                updatedAt: summary.status.updatedAt,
+                url: urlString,
+                affectedComponents: affected.isEmpty ? nil : affected)
         } catch {
             return ProviderStatusPayload(
                 indicator: .unknown,

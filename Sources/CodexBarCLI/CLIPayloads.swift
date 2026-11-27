@@ -159,6 +159,8 @@ struct ProviderStatusPayload: Encodable {
     let description: String?
     let updatedAt: Date?
     let url: String
+    /// Names of components that are not operational, so clients can tell which service is affected.
+    var affectedComponents: [String]? = nil
 
     var descriptionSuffix: String {
         guard let description, !description.isEmpty else { return "" }

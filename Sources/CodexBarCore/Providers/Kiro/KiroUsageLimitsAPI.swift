@@ -7,6 +7,8 @@ import FoundationNetworking
 import SQLite3
 #elseif canImport(CSQLite3)
 import CSQLite3
+#elseif canImport(CWinSQLite3)
+import CWinSQLite3
 #endif
 
 /// Kiro credit usage read from the service the official CLI itself calls.
@@ -298,7 +300,7 @@ public enum KiroUsageLimitsAPI: Sendable {
         configuration.httpCookieStorage = nil
         configuration.httpShouldSetCookies = false
         configuration.urlCache = nil
-        #if !os(Linux)
+        #if !os(Linux) && !os(Windows)
         configuration.waitsForConnectivity = false
         #endif
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
@@ -345,7 +347,7 @@ public enum KiroUsageLimitsAPI: Sendable {
     /// A test that reaches this without opting in would resolve the developer's real state database
     /// and call the live service with their token, so tests must name their own database instead.
     private static func readIdentity(databaseURL: URL) throws -> KiroCLIIdentity {
-        #if canImport(SQLite3) || canImport(CSQLite3)
+        #if canImport(SQLite3) || canImport(CSQLite3) || canImport(CWinSQLite3)
         if TestProcessSafety.isRunning, databaseURL == self.stateDatabaseURL() {
             throw KiroUsageLimitsError.credentialsUnavailable(
                 "usage API needs an explicit state database under tests")
@@ -389,7 +391,7 @@ public enum KiroUsageLimitsAPI: Sendable {
         #endif
     }
 
-    #if canImport(SQLite3) || canImport(CSQLite3)
+    #if canImport(SQLite3) || canImport(CSQLite3) || canImport(CWinSQLite3)
     private static func queryValue(db: OpaquePointer?, sql: String, what: String) throws -> String {
         guard let value = try self.queryOptionalValue(db: db, sql: sql, what: what) else {
             throw KiroUsageLimitsError.credentialsUnavailable("\(what) not found in Kiro CLI state")

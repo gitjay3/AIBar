@@ -3,7 +3,9 @@ import CryptoKit
 #else
 import Crypto
 #endif
+#if canImport(CoreFoundation)
 import CoreFoundation
+#endif
 import Dispatch
 import Foundation
 #if canImport(Darwin)
@@ -2716,6 +2718,8 @@ enum CostUsageScanner {
 
     #if os(Linux)
     private typealias CodexDirectoryHandle = OpaquePointer
+    #elseif os(Windows)
+    private typealias CodexDirectoryHandle = WindowsDirectoryStream
     #else
     private typealias CodexDirectoryHandle = UnsafeMutablePointer<DIR>
     #endif
@@ -2730,7 +2734,9 @@ enum CostUsageScanner {
         }
 
         deinit {
+            #if !os(Windows)
             closedir(self.directory)
+            #endif
         }
     }
 
@@ -2754,7 +2760,12 @@ enum CostUsageScanner {
                 self.cursors.removeValue(forKey: path)
             }
             if self.cursors[path] == nil {
-                guard let directory = opendir(path) else {
+                #if os(Windows)
+                let directory = WindowsDirectoryStream(path: path)
+                #else
+                let directory = opendir(path)
+                #endif
+                guard let directory else {
                     return CodexDirectoryPage(files: [], nextOffset: nil, visits: 0)
                 }
                 self.cursors[path] = CodexDirectoryCursor(directory: directory)
@@ -2766,12 +2777,18 @@ enum CostUsageScanner {
             var files: [URL] = []
             var visits = 0
             while visits < visitLimit {
-                guard let entry = readdir(cursor.directory) else {
+                #if os(Windows)
+                let nextName = cursor.directory.next()
+                #else
+                let nextName = readdir(cursor.directory).map { entry in
+                    withUnsafePointer(to: entry.pointee.d_name) { pointer in
+                        pointer.withMemoryRebound(to: CChar.self, capacity: 1024) { String(cString: $0) }
+                    }
+                }
+                #endif
+                guard let name = nextName else {
                     self.cursors.removeValue(forKey: path)
                     return CodexDirectoryPage(files: files, nextOffset: nil, visits: visits)
-                }
-                let name = withUnsafePointer(to: entry.pointee.d_name) { pointer in
-                    pointer.withMemoryRebound(to: CChar.self, capacity: 1024) { String(cString: $0) }
                 }
                 guard name != ".", name != ".." else { continue }
                 cursor.logicalOffset += 1

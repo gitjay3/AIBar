@@ -108,7 +108,11 @@ public enum BinaryLocator {
     /// self-updating location (`~/.claude/local`), the legacy per-user installer
     /// (`~/.claude/bin`), Homebrew, and the macOS Terminal installer (cmux.app).
     static func claudeWellKnownPaths(home: String) -> [String] {
-        [
+        #if os(Windows)
+        // Claude Code's native Windows installer (code.claude.com/docs/en/troubleshoot-install).
+        return ["\(home)\\.local\\bin\\claude.exe"]
+        #else
+        return [
             "\(home)/.local/bin/claude",
             "\(home)/.claude/local/claude",
             "\(home)/.claude/bin/claude",
@@ -116,6 +120,7 @@ public enum BinaryLocator {
             "/usr/local/bin/claude",
             "/Applications/cmux.app/Contents/Resources/bin/claude",
         ]
+        #endif
     }
 
     public static func resolveAntigravityBinary(
@@ -397,10 +402,10 @@ public enum BinaryLocator {
         }
 
         // 3) Existing PATH
-        if let existingPATH = env["PATH"],
+        if let existingPATH = PathList.value(in: env),
            let pathHit = self.find(
                name,
-               in: existingPATH.split(separator: ":").map(String.init),
+               in: PathList.entries(existingPATH),
                fileManager: fileManager,
                launchCandidateFilter: launchCandidateFilter)
         {
@@ -446,15 +451,17 @@ public enum BinaryLocator {
         fileManager: FileManager,
         launchCandidateFilter: (String, FileManager) -> Bool = { _, _ in true }) -> String?
     {
-        if binary.contains("/") {
+        if PathList.containsPathSeparator(binary) {
             let path = URL(fileURLWithPath: binary).standardizedFileURL.path
-            return fileManager.isExecutableFile(atPath: path) && launchCandidateFilter(path, fileManager)
+            return PathList.isLaunchableFile(path, fileManager: fileManager) && launchCandidateFilter(path, fileManager)
                 ? path : nil
         }
         guard !binary.isEmpty else { return nil }
         for path in PathBuilder.searchDirectories(paths) {
-            let candidate = "\(path.hasSuffix("/") ? String(path.dropLast()) : path)/\(binary)"
-            if fileManager.isExecutableFile(atPath: candidate), launchCandidateFilter(candidate, fileManager) {
+            for candidate in PathList.candidates(for: binary, in: path)
+                where PathList.isLaunchableFile(candidate, fileManager: fileManager)
+                && launchCandidateFilter(candidate, fileManager)
+            {
                 return candidate
             }
         }
@@ -805,9 +812,11 @@ public enum ShellCommandLocator {
         self.runShellCommand(shell: shell, arguments: arguments, timeout: timeout)
     }
 
+    #if !os(Windows)
     static func test_makeCloseOnExecPipe() -> (read: Int32, write: Int32)? {
         self.makeCloseOnExecPipe()
     }
+    #endif
 
     static var test_shellSpawnFlags: Int16 {
         self.shellSpawnFlags
@@ -860,6 +869,7 @@ public enum ShellCommandLocator {
         return nil
     }
 
+    #if !os(Windows)
     private static func makeCloseOnExecPipe() -> (read: Int32, write: Int32)? {
         var fds: (read: Int32, write: Int32) = (-1, -1)
         #if os(Linux)
@@ -883,6 +893,7 @@ public enum ShellCommandLocator {
         #endif
         return fds
     }
+    #endif
 
     /// Runs a shell command, draining both stdout and stderr concurrently so that
     /// verbose shell init scripts (oh-my-zsh, nvm, pyenv, etc.) cannot deadlock on
@@ -896,6 +907,11 @@ public enum ShellCommandLocator {
         timeout: TimeInterval,
         environment: [String: String] = ProcessInfo.processInfo.environment) -> Data?
     {
+        #if os(Windows)
+        // There is no POSIX login shell to capture PATH or aliases from; Windows PATH is used as-is.
+        _ = (shell, arguments, timeout, environment)
+        return nil
+        #else
         // Darwin needs a lock around raw descriptor creation, close-on-exec flagging,
         // and spawn. Linux creates close-on-exec descriptors atomically with pipe2.
         self.shellSpawnLock.lock()
@@ -1045,6 +1061,7 @@ public enum ShellCommandLocator {
         let data = stdoutCapture.finishSynchronously(timeout: 1)
         guard stdoutCapture.reachedEOF, data.count <= maxOutputBytes else { return nil }
         return data
+        #endif
     }
 
     private static func runShellCapture(_ shell: String?, _ timeout: TimeInterval, _ command: String) -> String? {
@@ -1123,7 +1140,7 @@ public enum ShellCommandLocator {
 public enum PathBuilder {
     /// Relative and empty PATH entries depend on an untrusted invocation directory.
     static func searchDirectories(_ paths: [String]) -> [String] {
-        paths.filter { $0.hasPrefix("/") }
+        paths.filter(PathList.isAbsoluteDirectory)
     }
 
     public static func effectivePATH(
@@ -1138,17 +1155,19 @@ public enum PathBuilder {
             parts.append(contentsOf: loginPATH)
         }
 
-        if let existing = env["PATH"], !existing.isEmpty {
-            parts.append(contentsOf: existing.split(separator: ":").map(String.init))
+        if let existing = PathList.value(in: env), !existing.isEmpty {
+            parts.append(contentsOf: PathList.entries(existing))
         }
 
         parts = self.searchDirectories(parts)
+        #if !os(Windows)
         if parts.isEmpty {
             parts.append(contentsOf: ["/usr/bin", "/bin", "/usr/sbin", "/sbin"])
         }
+        #endif
 
         var seen = Set<String>()
-        return parts.filter { seen.insert($0).inserted }.joined(separator: ":")
+        return PathList.join(parts.filter { seen.insert($0).inserted })
     }
 
     public static func debugSnapshot(

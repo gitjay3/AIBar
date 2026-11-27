@@ -3,6 +3,8 @@ import Foundation
 import SQLite3
 #elseif canImport(CSQLite3)
 import CSQLite3
+#elseif canImport(CWinSQLite3)
+import CWinSQLite3
 #endif
 
 struct CodexThreadCatalog: Sendable {
@@ -72,7 +74,7 @@ enum CodexThreadCatalogReader {
                 completeness: .unavailable(.missing))
         }
 
-        #if canImport(SQLite3) || canImport(CSQLite3)
+        #if canImport(SQLite3) || canImport(CSQLite3) || canImport(CWinSQLite3)
         var db: OpaquePointer?
         let openResult = sqlite3_open_v2(url.path, &db, SQLITE_OPEN_READONLY, nil)
         guard openResult == SQLITE_OK else {
@@ -135,7 +137,7 @@ enum CodexThreadCatalogReader {
         CodexLocalDataScope.resolve(options: options).stateDatabaseURL
     }
 
-    #if canImport(SQLite3) || canImport(CSQLite3)
+    #if canImport(SQLite3) || canImport(CSQLite3) || canImport(CWinSQLite3)
     private static func hasThreadsTable(_ db: OpaquePointer?) -> Bool? {
         var stmt: OpaquePointer?
         guard sqlite3_prepare_v2(

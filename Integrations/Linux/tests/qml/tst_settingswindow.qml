@@ -14,6 +14,15 @@ TestCase {
         property var providers
         property bool launchAtLogin: false
         property string configError: ""
+        property var accountStatus: ({})
+        property string accountResult: "missingCli"
+
+        function accountAction(provider, action) {
+            var status = Object.assign({}, accountStatus);
+            status[provider] = {action: action, result: accountResult};
+            accountStatus = status;
+            return accountResult === "started";
+        }
 
         function saveSettings(changes) {
             settings = Object.assign({}, settings, changes);
@@ -29,6 +38,39 @@ TestCase {
             notifyThreshold: 10, executable: ""};
         desktop.providers = [{provider: "codex", displayName: "Codex"},
             {provider: "claude", displayName: "Claude"}];
+        desktop.accountStatus = {};
+        desktop.accountResult = "missingCli";
+    }
+
+    // Account rows share their titles with provider rows; only account rows hold plain push buttons.
+    function pushButtons(item, found) {
+        if (item instanceof Button && !(item instanceof ToolButton))
+            found.push(item);
+        for (var child of item.children)
+            pushButtons(child, found);
+        return found;
+    }
+
+    function accountRow(item, title) {
+        if (item.title === title && item.descriptionColor !== undefined && pushButtons(item, []).length === 2)
+            return item;
+        for (var child of item.children) {
+            var found = accountRow(child, title);
+            if (found)
+                return found;
+        }
+        return null;
+    }
+
+    function providerRow(item, providerId) {
+        if (item.providerId === providerId)
+            return item;
+        for (var child of item.children) {
+            var found = providerRow(child, providerId);
+            if (found)
+                return found;
+        }
+        return null;
     }
 
     function providerSwitch(item, providerId) {
@@ -92,5 +134,37 @@ TestCase {
         mouseRelease(updatedClaude);
         compare(desktop.settings.provider, "custom");
         compare(desktop.settings.providerOrder, ["codex", "claude"]);
+    }
+
+    function test_accountFeedbackStaysInItsRow() {
+        var view = createTemporaryObject(settingsComponent, testCase, {visible: true, pane: 1});
+        verify(view);
+        var codex = accountRow(view.contentItem, "Codex");
+        var claude = accountRow(view.contentItem, "Claude");
+        verify(codex && claude);
+        var claudeDefault = claude.description;
+        compare(codex.descriptionColor, view.secondaryText);
+
+        // A missing CLI is reported next to the button that was pressed, not at the top of the page.
+        pushButtons(codex, [])[0].clicked();
+        verify(codex.description.indexOf("Codex CLI") >= 0);
+        compare(codex.descriptionColor, view.errorColor);
+        compare(claude.description, claudeDefault);
+        compare(desktop.configError, "");
+
+        desktop.accountResult = "started";
+        pushButtons(codex, [])[0].clicked();
+        compare(codex.description, "Continue signing in in the terminal window.");
+        compare(codex.descriptionColor, view.secondaryText);
+    }
+
+    function test_lastShownProviderExplainsWhyItIsLocked() {
+        var view = createTemporaryObject(settingsComponent, testCase, {visible: true, pane: 1});
+        verify(view);
+        var codex = providerRow(view.contentItem, "codex");
+        verify(codex);
+        verify(!providerSwitch(view.contentItem, "codex").enabled);
+        compare(codex.description, "Always shown: at least one provider stays on");
+        compare(providerRow(view.contentItem, "claude").description, "Hidden");
     }
 }

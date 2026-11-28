@@ -20,6 +20,8 @@ class DesktopController : public QObject {
     Q_PROPERTY(QString error READ error NOTIFY changed)
     Q_PROPERTY(QString costError READ costError NOTIFY changed)
     Q_PROPERTY(QString configError READ configError NOTIFY settingsChanged)
+    // provider -> {action, result}; result is "started", "missingCli", "missingTerminal" or "launchFailed".
+    Q_PROPERTY(QVariantMap accountStatus READ accountStatus NOTIFY accountStatusChanged)
     Q_PROPERTY(QString summary READ summary NOTIFY changed)
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
     Q_PROPERTY(bool costBusy READ costBusy NOTIFY changed)
@@ -40,6 +42,7 @@ public:
     QString error() const { return m_error; }
     QString costError() const { return m_costError; }
     QString configError() const { return m_configError; }
+    QVariantMap accountStatus() const { return m_accountStatus; }
     QString summary() const { return m_summary; }
     bool busy() const { return m_usageBatch || m_usage.state() != QProcess::NotRunning; }
     bool costBusy() const { return m_cost.state() != QProcess::NotRunning; }
@@ -56,6 +59,7 @@ public:
 signals:
     void changed();
     void settingsChanged();
+    void accountStatusChanged();
     void windowRequested(const QString &page);
     // Windows has no freedesktop notification service; the tray icon shows these instead.
     void notificationRequested(const QString &title, const QString &body);
@@ -73,7 +77,8 @@ private:
     void updateLabels();
     QTimer m_poll, m_clock;
     QLocalServer m_server;
-    QVariantMap m_settings;
+    QVariantMap m_settings, m_accountStatus;
+    bool setAccountStatus(const QString &provider, const QString &action, const QString &result);
     QVariantList m_entries, m_spending;
     QJsonArray m_barEntries;
     QString m_configPath, m_error, m_costError, m_configError, m_summary;

@@ -6,6 +6,7 @@
 - Windows: keep the default bundled CLI path portable when saving desktop settings.
 - Windows: fix a sign-out dialog layout loop when changing the desktop language.
 - Desktop: use the measured quota duration when a provider also supplies a generic quota label.
+- Desktop: show sign-in and sign-out results in the provider's own settings row, explain why the last shown provider can't be turned off, and translate the sign-out dialog buttons.
 
 ## 0.85.0 — 2026-11-21
 

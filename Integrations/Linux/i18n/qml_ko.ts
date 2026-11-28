@@ -598,6 +598,46 @@
         <source>This signs out the provider CLI on this computer.</source>
         <translation>이 컴퓨터의 공급자 CLI에서 로그아웃합니다.</translation>
     </message>
+    <message>
+        <location filename="../qml/SettingsWindow.qml" line="68" />
+        <source>Continue signing in in the terminal window.</source>
+        <translation>터미널 창에서 로그인을 계속 진행하세요.</translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsWindow.qml" line="67" />
+        <source>Continue signing out in the terminal window.</source>
+        <translation>터미널 창에서 로그아웃을 계속 진행하세요.</translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsWindow.qml" line="69" />
+        <source>Couldn&apos;t find %1. Install it, then try again.</source>
+        <translation>%1을(를) 찾을 수 없습니다. 설치한 뒤 다시 시도하세요.</translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsWindow.qml" line="70" />
+        <source>Install xdg-terminal-exec to open the sign-in terminal.</source>
+        <translation>로그인 터미널을 열려면 xdg-terminal-exec를 설치하세요.</translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsWindow.qml" line="71" />
+        <source>Couldn&apos;t open the sign-in terminal.</source>
+        <translation>로그인 터미널을 열 수 없습니다.</translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsWindow.qml" line="238" />
+        <source>Always shown: at least one provider stays on</source>
+        <translation>항상 표시: 공급자는 최소 1개 켜져 있어야 합니다</translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsWindow.qml" line="425" />
+        <source>Cancel</source>
+        <translation>취소</translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsWindow.qml" line="426" />
+        <source>Sign Out</source>
+        <translation>로그아웃</translation>
+    </message>
 </context>
 <context>
     <name>Tray</name>

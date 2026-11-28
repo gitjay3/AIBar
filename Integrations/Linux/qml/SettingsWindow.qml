@@ -19,6 +19,7 @@ ApplicationWindow {
     readonly property color secondaryText: Qt.rgba(palette.windowText.r, palette.windowText.g, palette.windowText.b, 0.65)
     readonly property color cardColor: Qt.rgba(palette.windowText.r, palette.windowText.g, palette.windowText.b, 0.05)
     readonly property color dividerColor: Qt.rgba(palette.windowText.r, palette.windowText.g, palette.windowText.b, 0.1)
+    readonly property color errorColor: "#d9534f"
 
     function save(changes) { desktop.saveSettings(changes); }
 
@@ -51,6 +52,28 @@ ApplicationWindow {
         if (index < 0 || target < 0 || target >= list.length) return;
         list.splice(index, 1); list.splice(target, 0, id);
         saveProviders(list);
+    }
+
+    // Feedback for the last sign-in/out started from a provider's row, shown in that row.
+    function accountState(provider) {
+        return (desktop.accountStatus || {})[provider] || null;
+    }
+    function accountMessage(provider, cliName, fallback) {
+        const state = accountState(provider);
+        if (!state) return fallback;
+        switch (state.result) {
+        case "started":
+            return state.action === "logout"
+                ? qsTr("Continue signing out in the terminal window.")
+                : qsTr("Continue signing in in the terminal window.");
+        case "missingCli": return qsTr("Couldn't find %1. Install it, then try again.").arg(cliName);
+        case "missingTerminal": return qsTr("Install xdg-terminal-exec to open the sign-in terminal.");
+        default: return qsTr("Couldn't open the sign-in terminal.");
+        }
+    }
+    function accountFailed(provider) {
+        const state = accountState(provider);
+        return !!state && state.result !== "started";
     }
 
     onClosing: function(event) { event.accepted = false; hide(); }
@@ -119,7 +142,7 @@ ApplicationWindow {
                 Label {
                     visible: text !== ""
                     text: desktop.configError
-                    color: "#d9534f"
+                    color: window.errorColor
                     wrapMode: Text.Wrap
                     Layout.fillWidth: true; Layout.leftMargin: 28; Layout.rightMargin: 28
                 }
@@ -210,8 +233,10 @@ ApplicationWindow {
                             required property string providerId
                             required property string displayName
                             readonly property int slot: window.enabledProviders.indexOf(providerId)
+                            readonly property bool onlyShown: slot >= 0 && window.enabledProviders.length === 1
                             title: displayName
-                            description: slot >= 0 ? qsTr("Shown #%1 in the dropdown").arg(slot + 1) : qsTr("Hidden")
+                            description: onlyShown ? qsTr("Always shown: at least one provider stays on")
+                                : slot >= 0 ? qsTr("Shown #%1 in the dropdown").arg(slot + 1) : qsTr("Hidden")
                             icon: "image://provider-icon/" + providerId + "?color=" + palette.windowText.toString().slice(1)
                             ToolButton {
                                 text: "↑"; opacity: providerRow.slot >= 0 ? 1 : 0; enabled: providerRow.slot > 0
@@ -226,8 +251,8 @@ ApplicationWindow {
                             }
                             Switch {
                                 checked: providerRow.slot >= 0
-                                // The last displayed provider cannot be turned off.
-                                enabled: !(providerRow.slot >= 0 && window.enabledProviders.length === 1)
+                                // The last displayed provider cannot be turned off; the row description says why.
+                                enabled: !providerRow.onlyShown
                                 onToggled: {
                                     window.setProviderEnabled(providerRow.providerId, checked);
                                     checked = Qt.binding(() => providerRow.slot >= 0);
@@ -256,13 +281,15 @@ ApplicationWindow {
                     }
                     SettingRow {
                         title: "Codex"
-                        description: qsTr("Signs in through the Codex CLI in a terminal.")
+                        description: window.accountMessage("codex", "Codex CLI", qsTr("Signs in through the Codex CLI in a terminal."))
+                        descriptionColor: window.accountFailed("codex") ? window.errorColor : window.secondaryText
                         Button { text: qsTr("Sign in…"); onClicked: desktop.accountAction("codex", "login") }
                         Button { text: qsTr("Sign out…"); onClicked: { signOut.provider = "codex"; signOut.open(); } }
                     }
                     SettingRow {
                         title: "Claude"
-                        description: qsTr("Signs in through Claude Code in a terminal.")
+                        description: window.accountMessage("claude", "Claude Code", qsTr("Signs in through Claude Code in a terminal."))
+                        descriptionColor: window.accountFailed("claude") ? window.errorColor : window.secondaryText
                         Button { text: qsTr("Sign in…"); onClicked: desktop.accountAction("claude", "login") }
                         Button { text: qsTr("Sign out…"); onClicked: { signOut.provider = "claude"; signOut.open(); } }
                     }
@@ -393,7 +420,11 @@ ApplicationWindow {
         anchors.centerIn: parent
         implicitWidth: 360
         modal: true
-        standardButtons: Dialog.Cancel | Dialog.Ok
+        // Explicit buttons so their labels follow the app language (Qt's own translations aren't shipped).
+        footer: DialogButtonBox {
+            Button { text: qsTr("Cancel"); DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
+            Button { text: qsTr("Sign Out"); DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole }
+        }
         Label { text: qsTr("This signs out the provider CLI on this computer."); wrapMode: Text.Wrap; width: signOut.availableWidth }
         onAccepted: desktop.accountAction(provider, "logout")
     }
@@ -427,6 +458,7 @@ ApplicationWindow {
         property string title
         property string description
         property string icon: ""
+        property color descriptionColor: window.secondaryText
         default property alias controls: controlRow.data
         Layout.fillWidth: true
         implicitHeight: Math.max(56, textColumn.implicitHeight + 22)
@@ -453,7 +485,7 @@ ApplicationWindow {
                 Label {
                     visible: text !== ""
                     text: row.description
-                    color: window.secondaryText
+                    color: row.descriptionColor
                     font.pixelSize: 12
                     wrapMode: Text.Wrap
                     Layout.fillWidth: true

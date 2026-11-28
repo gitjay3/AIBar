@@ -43,6 +43,15 @@ private slots:
         QVERIFY(QFile::remove(temporary.filePath("arguments")));
         QVERIFY(controller.accountAction("codex", "logout"));
         QTRY_COMPARE(logged(), QByteArray("--hold\n--\n") + temporary.filePath("codex").toUtf8() + "\nlogout\n");
+        const auto status = [&](const QString &provider) { return controller.accountStatus().value(provider).toMap(); };
+        QCOMPARE(status("claude").value("result").toString(), QString("started"));
+        QCOMPARE(status("codex").value("action").toString(), QString("logout"));
+        // A missing CLI is reported per provider instead of through the page-wide config error.
+        QVERIFY(QFile::remove(temporary.filePath("codex")));
+        QVERIFY(!controller.accountAction("codex", "login"));
+        QCOMPARE(status("codex").value("result").toString(), QString("missingCli"));
+        QCOMPARE(status("claude").value("result").toString(), QString("started"));
+        QVERIFY(controller.configError().isEmpty());
         qputenv("PATH", originalPath);
     }
 };

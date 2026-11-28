@@ -560,15 +560,20 @@ bool DesktopController::setLaunchAtLogin(bool enabled) {
 }
 #endif
 
+bool DesktopController::setAccountStatus(const QString &provider, const QString &action, const QString &result) {
+    m_accountStatus[provider] = QVariantMap{{"action", action}, {"result", result}};
+    emit accountStatusChanged();
+    return result == "started";
+}
+
+// Results are reported per provider so the settings row that started the action can show them in place.
 bool DesktopController::accountAction(const QString &provider, const QString &action) {
     if (!QStringList{"codex", "claude"}.contains(provider) || !QStringList{"login", "logout"}.contains(action)) return false;
 #ifdef Q_OS_WIN
     // npm installs provider CLIs as .cmd shims, which only cmd.exe can run.
     auto cli = QStandardPaths::findExecutable(provider);
     if (cli.isEmpty()) cli = QStandardPaths::findExecutable(provider + ".cmd");
-    if (cli.isEmpty()) {
-        m_configError = "Install the provider CLI to manage sign-in."; emit settingsChanged(); return false;
-    }
+    if (cli.isEmpty()) return setAccountStatus(provider, action, "missingCli");
     QStringList command{"/k", QDir::toNativeSeparators(cli)};
     if (provider == "claude") command.append("auth");
     command.append(action);
@@ -577,23 +582,15 @@ bool DesktopController::accountAction(const QString &provider, const QString &ac
     const bool started = terminal.isEmpty()
         ? QProcess::startDetached("cmd.exe", QStringList{"/c", "start", "CodexBar sign-in", "cmd.exe"} + command)
         : QProcess::startDetached(terminal, QStringList{"new-tab", "cmd.exe"} + command);
-    if (!started) {
-        m_configError = "Could not open the sign-in terminal."; emit settingsChanged(); return false;
-    }
-    m_configError.clear(); emit settingsChanged(); return true;
+    return setAccountStatus(provider, action, started ? "started" : "launchFailed");
 #else
     const auto terminal = QStandardPaths::findExecutable("xdg-terminal-exec");
     const auto cli = QStandardPaths::findExecutable(provider);
-    if (terminal.isEmpty() || cli.isEmpty()) {
-        m_configError = "Install xdg-terminal-exec and the provider CLI to manage sign-in.";
-        emit settingsChanged(); return false;
-    }
+    if (cli.isEmpty()) return setAccountStatus(provider, action, "missingCli");
+    if (terminal.isEmpty()) return setAccountStatus(provider, action, "missingTerminal");
     QStringList arguments{"--hold", "--", cli};
     if (provider == "claude") arguments.append("auth");
     arguments.append(action);
-    if (!QProcess::startDetached(terminal, arguments)) {
-        m_configError = "Could not open the sign-in terminal."; emit settingsChanged(); return false;
-    }
-    m_configError.clear(); emit settingsChanged(); return true;
+    return setAccountStatus(provider, action, QProcess::startDetached(terminal, arguments) ? "started" : "launchFailed");
 #endif
 }

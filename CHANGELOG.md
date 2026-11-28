@@ -5,6 +5,7 @@
 - Windows: keep Claude's OAuth error when Auto has no supported fallback, and explain usage rate limits in the tray.
 - Windows: keep the default bundled CLI path portable when saving desktop settings.
 - Windows: fix a sign-out dialog layout loop when changing the desktop language.
+- Desktop: use the measured quota duration when a provider also supplies a generic quota label.
 
 ## 0.85.0 — 2026-11-21
 

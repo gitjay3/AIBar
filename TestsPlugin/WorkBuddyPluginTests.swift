@@ -244,7 +244,9 @@ struct WorkBuddyPluginTests {
         #expect(snapshot.primary?.resetsAt == Date(timeIntervalSince1970: 1_795_495_454))
         let rows = try #require(snapshot.details.first?.rows)
         // The window carries the balance, so the row only carries what a window cannot: the expiry date.
-        #expect(rows.contains { $0.label == "Reward expiry" && $0.value == "Nov 11" })
+        // The engine formats the timestamp in its local zone. Either day identifies the earlier grant.
+        let expiries = rows.filter { $0.label == "Reward expiry" }.map(\.value)
+        #expect(expiries == ["Nov 11"] || expiries == ["Nov 12"])
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
@@ -276,7 +278,8 @@ struct WorkBuddyPluginTests {
             engine: engine,
             routes: [Self.summaryPath: (200, summary), Self.paidPath: (200, paid), Self.freePath: (200, free)])
         let rows = try #require(snapshot.details.first?.rows)
-        #expect(rows.filter { $0.label == "Reward expiry" }.map(\.value) == ["Nov 24"])
+        let expiries = rows.filter { $0.label == "Reward expiry" }.map(\.value)
+        #expect(expiries == ["Nov 24"] || expiries == ["Nov 25"])
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)

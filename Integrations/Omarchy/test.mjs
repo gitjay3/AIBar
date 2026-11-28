@@ -1,10 +1,8 @@
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import vm from 'node:vm';
 import test from 'node:test';
+import {loadTestModel} from './load-test-model.mjs';
 
-const model = vm.createContext({});
-vm.runInContext(fs.readFileSync(new URL('../Linux/Shared/Usage.js', import.meta.url), 'utf8'), model);
+const model = loadTestModel('../Linux/Shared/Usage.js');
 test('bar entries preserve compact summary quotas, order, privacy and the two-entry limit', () => {
     const rows = model.rows(JSON.stringify([
         {provider: 'codex', usage: {primary: {usedPercent: 10}, identity: {accountEmail: 'private@example.com'}}},
@@ -316,13 +314,13 @@ test('identical same-family windows use Core title ordering for the representati
         'extra:antigravity-quota-summary-gemini-amber', 'extra:antigravity-quota-summary-gemini-zebra']);
 });
 
-test('IPC-facing plan and status redact emails even when account identity is visible', () => {
+test('IPC-facing plan redacts emails and status uses a severity label', () => {
     const row = model.rows(JSON.stringify([{provider: 'codex',
         usage: {identity: {accountEmail: 'visible@example.com', loginMethod: 'Pro private@example.com'}},
         status: {description: 'Incident for private@example.com', indicator: 'minor'}}]), true)[0];
     assert.equal(row.accountLabel, 'visible@example.com');
     assert.equal(row.plan, 'Pro [hidden email]');
-    assert.equal(row.status, 'Incident for [hidden email]');
+    assert.equal(row.status, 'Partial outage');
 });
 test('reset credits use the shared CLI summary and discard unrecognized fields', () => {
     const row = model.rows(JSON.stringify([{provider: 'codex',

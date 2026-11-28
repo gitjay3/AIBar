@@ -1,12 +1,9 @@
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import vm from 'node:vm';
 import test from 'node:test';
+import {loadTestModel} from './load-test-model.mjs';
 
-const model = vm.createContext({});
-vm.runInContext(fs.readFileSync(new URL('../Linux/Shared/Notifications.js', import.meta.url), 'utf8'), model);
-const usage = vm.createContext({});
-vm.runInContext(fs.readFileSync(new URL('../Linux/Shared/Usage.js', import.meta.url), 'utf8'), usage);
+const model = loadTestModel('../Linux/Shared/Notifications.js');
+const usage = loadTestModel('../Linux/Shared/Usage.js');
 const row = (remaining, reset = '2026-01-01', statusLevel = 'none') => ({
     provider: 'codex', windows: [{key: 'primary', label: 'Session', remaining, resetsAt: reset}], statusLevel
 });

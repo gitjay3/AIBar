@@ -70,8 +70,8 @@ function rows(text, showIdentity) {
             if (copy) represented.push(copy);
             var suppliedLabel = entry.rateWindowLabels && entry.rateWindowLabels[key];
             var safeLabel = typeof suppliedLabel === "string" ? displayText(suppliedLabel, false).trim() : "";
-            var label = (copy && displayText(copy.title, false).trim()) || windowLabel(safeLabel) ||
-                cadenceLabel(window.windowMinutes) || [qsTr("Session"), qsTr("Weekly"), qsTr("Additional")][index];
+            var label = (copy && displayText(copy.title, false).trim()) ||
+                cadenceLabel(window.windowMinutes) || windowLabel(safeLabel) || [qsTr("Session"), qsTr("Weekly"), qsTr("Additional")][index];
             var pace = entry.pace && entry.pace[key] ? entry.pace[key] : null;
             windows.push({key: copy ? "extra:" + copy.id : key, label: label, minutes: number(window.windowMinutes),
                 remaining: left, resetsAt: window.resetsAt || "", pace: pace ? paceText(pace, key) : "",

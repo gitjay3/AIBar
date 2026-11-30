@@ -38,8 +38,6 @@
 > - 코드가 사실상 같은데 빌드가 14분 39초와 21분 20초로 갈렸다. 무료 러너마다 CPU 성능이 달라, 브랜치 빌드는 15~25분으로 잡는다. 태그 실행은 컴파일하지 않으므로 영향이 없다.
 > - Swift 툴체인 캐시(약 2 GB)는 적중해도 설치 시간이 줄지 않았다. 시간이 다운로드가 아니라 설치 자체에 든다. Qt 캐시는 30초를 줄였다.
 > - 추가로 검토하고 쓰지 않은 방법: WMO 끄기(약 20% 단축 사례가 있지만 Swift 6.4 기본 빌드 시스템과 충돌해 되돌린 프로젝트가 있다), `.build` 캐시(체크아웃이 파일 수정 시간을 바꿔 모듈을 다시 컴파일한다), `windows-11-arm`(사양이 같고 기본 디스크가 느리다), 자체 호스팅 러너(GitHub가 공개 저장소에는 거의 쓰지 말라고 한다). [Secure use](https://docs.github.com/en/actions/reference/security/secure-use) · [GitHub 호스팅 러너](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)
->
-> 보안 점검은 [windows-release-security.md](windows-release-security.md).
 
 | 항목 | 결정 |
 | --- | --- |

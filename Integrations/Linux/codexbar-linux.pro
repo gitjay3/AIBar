@@ -7,6 +7,7 @@ CONFIG -= app_bundle
 TARGET = codexbar-linux
 # Windows desktop app is branded as AIBar (and avoids colliding with the bundled codexbar.exe CLI).
 win32: TARGET = AIBar
+win32: RC_ICONS = icon.ico
 win32: LIBS += -ldwmapi
 SOURCES += main.cpp DesktopController.cpp
 HEADERS += DesktopController.h

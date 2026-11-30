@@ -271,7 +271,7 @@ public enum ProviderVersionDetector {
             home.appendingPathComponent(".local/bin/kimi").path,
         ]
         let candidates = paths.compactMap(\.self)
-        for path in candidates where FileManager.default.isExecutableFile(atPath: path) {
+        for path in candidates where PathList.isLaunchableFile(path, fileManager: .default) {
             if let version = Self.run(path: path, args: ["--version"]) {
                 return version
             }
@@ -287,8 +287,12 @@ public enum ProviderVersionDetector {
         mergeStandardError: Bool = false) -> String?
     {
         let proc = Process()
-        proc.executableURL = URL(fileURLWithPath: path)
-        proc.arguments = args
+        let launch = PathList.launchCommand(
+            binary: path,
+            arguments: args,
+            environment: environment ?? ProcessInfo.processInfo.environment)
+        proc.executableURL = launch.executableURL
+        proc.arguments = launch.arguments
         proc.environment = environment
         let out = Pipe()
         proc.standardOutput = out

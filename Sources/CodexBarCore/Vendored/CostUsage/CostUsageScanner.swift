@@ -1150,9 +1150,20 @@ enum CostUsageScanner {
 
         private func gitWorktreeList(projectPath: String) -> String? {
             let process = Process()
-            process.environment = TTYCommandRunner.enrichedEnvironment()
+            let env = TTYCommandRunner.enrichedEnvironment()
+            process.environment = env
+            #if os(Windows)
+            guard let git = TTYCommandRunner.which("git", environment: env) else { return nil }
+            let launch = PathList.launchCommand(
+                binary: git,
+                arguments: ["-C", projectPath, "worktree", "list", "--porcelain"],
+                environment: env)
+            process.executableURL = launch.executableURL
+            process.arguments = launch.arguments
+            #else
             process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
             process.arguments = ["git", "-C", projectPath, "worktree", "list", "--porcelain"]
+            #endif
 
             let outputPipe = Pipe()
             let errorPipe = Pipe()

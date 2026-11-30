@@ -44,10 +44,11 @@ public enum PathList {
     public static func isAbsoluteDirectory(_ path: String) -> Bool {
         #if os(Windows)
         let scalars = Array(path.unicodeScalars)
-        if scalars.count >= 3,
-           CharacterSet.letters.contains(scalars[0]),
-           scalars[1] == ":",
-           scalars[2] == "\\" || scalars[2] == "/"
+        let offset = scalars.first == "/" ? 1 : 0
+        if scalars.count >= offset + 3,
+           CharacterSet.letters.contains(scalars[offset]),
+           scalars[offset + 1] == ":",
+           scalars[offset + 2] == "\\" || scalars[offset + 2] == "/"
         {
             return true
         }
@@ -109,4 +110,23 @@ public enum PathList {
         return configured.isEmpty ? [".exe", ".cmd", ".bat", ".com"] : configured
     }
     #endif
+
+    /// Wraps `.cmd`/`.bat` shims in `cmd.exe /d /c` on Windows because Win32 `CreateProcessW` only runs PE binaries.
+    public static func launchCommand(
+        binary: String,
+        arguments: [String],
+        environment: [String: String] = ProcessInfo.processInfo.environment) -> (executableURL: URL, arguments: [String])
+    {
+        #if os(Windows)
+        let lowered = binary.lowercased()
+        if lowered.hasSuffix(".cmd") || lowered.hasSuffix(".bat") {
+            let comspec = environment.first { $0.key.caseInsensitiveCompare("COMSPEC") == .orderedSame }?.value
+                ?? "C:\\Windows\\System32\\cmd.exe"
+            return (URL(fileURLWithPath: comspec), ["/d", "/c", binary] + arguments)
+        }
+        #else
+        _ = environment
+        #endif
+        return (URL(fileURLWithPath: binary), arguments)
+    }
 }

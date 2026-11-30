@@ -48,7 +48,7 @@ struct KimiDesktopSessionDiscovery: Sendable {
     }
 
     private static func physicalHome(_ directory: URL) -> URL? {
-        guard directory.isFileURL, directory.path.hasPrefix("/"),
+        guard directory.isFileURL, PathList.isAbsoluteDirectory(directory.path),
               let physical = realpath(directory.path, nil) else { return nil }
         defer { free(physical) }
         return URL(fileURLWithPath: String(cString: physical), isDirectory: true)

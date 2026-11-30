@@ -637,7 +637,12 @@ struct AntigravityCLIHTTPSFetchStrategy: ProviderFetchStrategy {
                     attributes: [.posixPermissions: 0o700])
                 else { throw AntigravityStatusProbeError.cliReportFailed(.launchFailed) }
             }
+            #if os(Windows)
+            let existing = PathList.value(in: environment) ?? ""
+            PathList.set(PathList.join([directory.path] + PathList.entries(existing)), in: &environment)
+            #else
             environment["PATH"] = directory.path + ":" + (environment["PATH"] ?? "/usr/bin:/bin")
+            #endif
             environment["BROWSER"] = directory.appendingPathComponent("open").path
             result = try await SubprocessRunner.run(
                 binary: binary,

@@ -256,9 +256,19 @@ public enum VertexAIOAuthCredentialsStore {
         #endif
 
         let env = TTYCommandRunner.enrichedEnvironment(baseEnv: environment)
+        #if os(Windows)
+        guard let gcloud = TTYCommandRunner.which("gcloud", environment: env) else {
+            throw SubprocessRunnerError.binaryNotFound("gcloud")
+        }
+        let binary = gcloud
+        let args = ["auth", "application-default", "print-access-token"]
+        #else
+        let binary = "/usr/bin/env"
+        let args = ["gcloud", "auth", "application-default", "print-access-token"]
+        #endif
         let result = try await SubprocessRunner.run(
-            binary: "/usr/bin/env",
-            arguments: ["gcloud", "auth", "application-default", "print-access-token"],
+            binary: binary,
+            arguments: args,
             environment: env,
             timeout: 20,
             label: "vertexai-gcloud-adc-token")

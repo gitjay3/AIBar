@@ -33,11 +33,17 @@ final class GrokRPCClient: @unchecked Sendable {
         }
 
         var env = environment
-        env["PATH"] = PathBuilder.effectivePATH(purposes: [.rpc], env: env)
+        PathList.set(PathBuilder.effectivePATH(purposes: [.rpc], env: env), in: &env)
 
         self.process.environment = env
+        #if os(Windows)
+        let launch = PathList.launchCommand(binary: resolvedExec, arguments: arguments, environment: env)
+        self.process.executableURL = launch.executableURL
+        self.process.arguments = launch.arguments
+        #else
         self.process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
         self.process.arguments = [resolvedExec] + arguments
+        #endif
         self.process.standardInput = self.stdin.pipe
         self.process.standardOutput = self.output.stdout
         self.process.standardError = self.output.stderr

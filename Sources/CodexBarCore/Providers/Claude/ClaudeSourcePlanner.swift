@@ -141,7 +141,7 @@ public enum ClaudeCLIResolver {
     {
         #if DEBUG
         if let override = self.resolvedBinaryPathOverrideForTesting {
-            return FileManager.default.isExecutableFile(atPath: override) ? override : nil
+            return PathList.isLaunchableFile(override, fileManager: .default) ? override : nil
         }
         #endif
 
@@ -151,7 +151,7 @@ public enum ClaudeCLIResolver {
                 normalizedEnvironment.removeValue(forKey: "CLAUDE_CLI_PATH")
             } else {
                 normalizedEnvironment["CLAUDE_CLI_PATH"] = override
-                if FileManager.default.isExecutableFile(atPath: override) {
+                if PathList.isLaunchableFile(override, fileManager: .default) {
                     return override
                 }
             }

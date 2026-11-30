@@ -23,8 +23,9 @@ package final class SpawnedProcessGroup: @unchecked Sendable {
         stderrPipe: Pipe) throws -> SpawnedProcessGroup
     {
         let process = Process()
-        process.executableURL = URL(fileURLWithPath: binary)
-        process.arguments = arguments
+        let launch = PathList.launchCommand(binary: binary, arguments: arguments, environment: environment)
+        process.executableURL = launch.executableURL
+        process.arguments = launch.arguments
         process.environment = environment
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = stdoutPipe

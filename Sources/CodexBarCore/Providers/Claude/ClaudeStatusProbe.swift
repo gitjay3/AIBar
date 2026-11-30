@@ -1363,7 +1363,7 @@ extension ClaudeStatusProbe {
         binaryName: String,
         environment: [String: String] = ProcessInfo.processInfo.environment) -> String?
     {
-        if binaryName.contains("/") {
+        if PathList.containsPathSeparator(binaryName) {
             return binaryName
         }
         return ClaudeCLIResolver.resolvedBinaryPath(environment: environment)
@@ -1371,7 +1371,7 @@ extension ClaudeStatusProbe {
 
     private static func isBinaryAvailable(_ binaryPathOrName: String?) -> Bool {
         guard let binaryPathOrName else { return false }
-        return FileManager.default.isExecutableFile(atPath: binaryPathOrName)
+        return PathList.isLaunchableFile(binaryPathOrName, fileManager: .default)
             || TTYCommandRunner.which(binaryPathOrName) != nil
     }
 

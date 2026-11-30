@@ -162,8 +162,9 @@ public enum SubprocessRunner {
             metadata: ["label": label, "binary": binaryName, "timeout": "\(timeout)"])
 
         let process = Process()
-        process.executableURL = executableURL
-        process.arguments = arguments
+        let launch = PathList.launchCommand(binary: executableURL.path, arguments: arguments, environment: environment)
+        process.executableURL = launch.executableURL
+        process.arguments = launch.arguments
         var launchEnvironment = environment
         PathList.set(
             PathBuilder.effectivePATH(purposes: [.tty], env: environment, loginPATH: nil),

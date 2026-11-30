@@ -68,6 +68,15 @@ int main(int argc, char **argv) {
     auto application = std::make_unique<QCoreApplication>(argc, argv);
     QCoreApplication::setApplicationName("codexbar-linux");
     QCoreApplication::setApplicationVersion(QStringLiteral(CODEXBAR_DESKTOP_VERSION));
+#ifdef Q_OS_WIN
+    // Like the bundled CLI, the Windows package reads the VERSION file beside it, so a release can reuse a build
+    // made before its tag (Scripts/windows/package-desktop.ps1 -SkipBuild).
+    QFile versionFile(QCoreApplication::applicationDirPath() + QStringLiteral("/VERSION"));
+    if (versionFile.open(QIODevice::ReadOnly)) {
+        const auto stamped = QString::fromUtf8(versionFile.readAll()).trimmed();
+        if (!stamped.isEmpty()) QCoreApplication::setApplicationVersion(stamped);
+    }
+#endif
     QCommandLineParser parser;
     parser.setApplicationDescription("CodexBar desktop for Linux · Qt windows and optional tray");
     parser.addHelpOption(); parser.addVersionOption();

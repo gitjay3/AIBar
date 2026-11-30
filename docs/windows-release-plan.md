@@ -17,7 +17,14 @@
 
 ### 1단계: 미서명 포터블 ZIP을 초안 릴리스로 올린다
 
-> 구현(2026-11-30): [release-windows.yml](../.github/workflows/release-windows.yml), [package-desktop.ps1](../Scripts/windows/package-desktop.ps1)의 `-Version`/`-Archive`, [THIRD-PARTY-NOTICES.txt](../Scripts/windows/THIRD-PARTY-NOTICES.txt). 운영 절차는 [windows.md](windows.md#releases). GitHub Actions에서는 아직 실행해 보지 않았다.
+> 구현(2026-11-30): [release-windows.yml](../.github/workflows/release-windows.yml), [package-desktop.ps1](../Scripts/windows/package-desktop.ps1)의 `-Version`/`-Archive`, [THIRD-PARTY-NOTICES.txt](../Scripts/windows/THIRD-PARTY-NOTICES.txt). 운영 절차는 [windows.md](windows.md#releases). 첫 실행(`windows-v0.85.1.1`)은 약 20분이 걸렸고, 그중 Swift CLI 컴파일이 약 15분이었다.
+>
+> 빌드 시간 최적화(2026-11-30):
+> - **같은 커밋의 빌드 재사용:** `windows-port` 푸시마다 빌드·테스트하고 스테이징 폴더를 30일 아티팩트로 남긴다. 태그 실행은 같은 커밋의 성공한 실행에서 그 폴더를 받아 `VERSION`만 찍고 압축한다. 없으면 직접 빌드한다. meta/idb와 StyleCopAnalyzers의 릴리스 워크플로가 같은 방식(`gh run list --commit` → `gh run download`)이다. 캐시는 태그 실행이 다른 ref의 캐시를 복원할 수 없어 쓰지 않는다. [Dependency caching](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching) · [meta/idb release.yml](https://github.com/meta/idb/blob/main/.github/workflows/release.yml) · [StyleCopAnalyzers release.yml](https://github.com/DotNetAnalyzers/StyleCopAnalyzers/blob/master/.github/workflows/release.yml)
+> - **버전을 실행 시점에 읽기:** `AIBar.exe`도 CLI처럼 옆의 `VERSION` 파일을 읽으므로 태그 전에 만든 바이너리를 그대로 쓸 수 있다.
+> - **CLI 디버그 정보 생략:** release 빌드에 `-debug-info-format none`을 쓴다. 로컬 측정(각 1회)에서 345초 → 327초, `codexbar.exe`는 strip 후 32 MB → 18.6 MB였고 `llvm-strip` 단계가 없어졌다. SwiftFormat과 compnerd의 Windows 릴리스 워크플로가 같은 플래그를 쓴다. [SwiftFormat windows_release.yml](https://github.com/nicklockwood/SwiftFormat/blob/main/.github/workflows/windows_release.yml) · [compnerd/tcrun release.yml](https://github.com/compnerd/tcrun/blob/main/.github/workflows/release.yml)
+> - **기본 브랜치를 `windows-port`로 변경:** `workflow_dispatch`는 기본 브랜치에 파일이 있어야 동작한다. 함께 활성화된 업스트림 `CI`·`Release`·`Monitor Upstream Changes`는 저장소 설정에서 비활성화했다.
+> - 제외: NoAsserts 툴체인(swift.org의 Windows용 배포 없음), Swift 컴파일 캐시(SE-0547, SwiftPM 미지원), 더 큰 러너(유료), Defender·Dev Drive(표준 러너에서 효과 없음).
 
 | 항목 | 결정 |
 | --- | --- |

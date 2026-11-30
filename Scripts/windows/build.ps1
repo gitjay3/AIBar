@@ -30,9 +30,12 @@ $mtDir = "${env:ProgramFiles(x86)}\Windows Kits\10\bin\$kitVersion\x64"
 if (-not (Test-Path (Join-Path $mtDir "mt.exe"))) { throw "mt.exe not found in $mtDir; install the Windows SDK." }
 $env:PATH = "$mtDir;$env:PATH"
 $manifest = Join-Path $PSScriptRoot "codexbar.manifest"
+# Release builds carry no debug info: Swift for Windows otherwise embeds ~80 MB of DWARF that packaging stripped anyway,
+# and skipping it shortens the build. SwiftFormat's and compnerd's Windows release workflows do the same.
+$debugInfo = if ($Configuration -eq "release") { @("-debug-info-format", "none") } else { @() }
 Push-Location $root
 try {
-    swift build -c $Configuration --product $Product --only-use-versions-from-resolved-file `
+    swift build -c $Configuration --product $Product --only-use-versions-from-resolved-file @debugInfo `
         -Xcc $stlOptOut -Xcxx $stlOptOut -Xlinker /MANIFEST:EMBED -Xlinker "/MANIFESTINPUT:$manifest"
     $buildExit = $LASTEXITCODE
     # Swift Build on Windows also copies resource bundles into the package root (rayo-lang/rayo#220).

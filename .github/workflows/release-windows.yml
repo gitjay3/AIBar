@@ -1,12 +1,23 @@
 name: Release Windows
-run-name: Release Windows ${{ inputs.tag || github.ref_name }}${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run) && ' (dry run)' || '' }}
+run-name: Release Windows ${{ inputs.tag || github.ref_name }}${{ ((github.event_name == 'workflow_dispatch' && inputs.dry_run) || github.ref_type == 'branch') && ' (build only)' || '' }}
 
-# Builds the AIBar portable ZIP (Qt tray app + Swift CLI) and drafts a GitHub release for it.
-# Tags are windows-v<MARKETING_VERSION>.<N>; N counts Windows-only rebuilds of the same app version and restarts at 1.
-# The prefix keeps these tags out of release.yml's `v*` trigger. Publishing the draft stays a manual step.
-# See docs/windows-release-plan.md.
+# Builds the AIBar portable package (Qt tray app + Swift CLI) on every relevant windows-port push, and drafts a GitHub
+# release for windows-v<MARKETING_VERSION>.<N> tags. N counts Windows-only rebuilds of the same app version and restarts
+# at 1; the prefix keeps these tags out of release.yml's `v*` trigger. A tag reuses the package a successful run already
+# built for the same commit (the build takes ~20 minutes), so push the branch first and tag once that run is green.
+# Publishing the draft stays a manual step. See docs/windows-release-plan.md.
 on:
   push:
+    branches: [windows-port]
+    # Path filters are not evaluated for tag pushes.
+    paths:
+      - 'Sources/**'
+      - 'Package.swift'
+      - 'Package.resolved'
+      - 'version.env'
+      - 'Integrations/Linux/**'
+      - 'Scripts/windows/**'
+      - '.github/workflows/release-windows.yml'
     tags: ['windows-v*']
   workflow_dispatch:
     inputs:
@@ -15,14 +26,15 @@ on:
         type: boolean
         default: true
       tag:
-        description: Existing windows-v<version>.<N> tag (leave empty to dry-run the selected branch)
+        description: Existing windows-v<version>.<N> tag (leave empty to build the selected branch)
         type: string
         default: ''
 
 permissions: {}
 concurrency:
   group: release-windows-${{ inputs.tag || github.ref }}
-  cancel-in-progress: false
+  # A newer push supersedes a branch build; tag runs always finish.
+  cancel-in-progress: ${{ github.ref_type == 'branch' && github.event_name == 'push' }}
 
 env:
   QT_VERSION: 6.12.1
@@ -34,6 +46,7 @@ jobs:
     timeout-minutes: 90
     permissions:
       contents: read
+      actions: read # Find and download the package an earlier run built for this commit.
       id-token: write # Build provenance attestation.
       attestations: write
     outputs:
@@ -51,6 +64,7 @@ jobs:
         shell: bash
         env:
           EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
           REF_NAME: ${{ github.ref_name }}
           INPUT_TAG: ${{ inputs.tag }}
           INPUT_DRY_RUN: ${{ inputs.dry_run }}
@@ -58,10 +72,12 @@ jobs:
           set -euo pipefail
           marketing=$(sed -n 's/^MARKETING_VERSION=//p' version.env | head -n 1 | tr -d '\r')
           [[ -n "$marketing" ]] || { echo 'MARKETING_VERSION missing from version.env' >&2; exit 1; }
-          if [[ "$EVENT_NAME" == push ]]; then tag=$REF_NAME dry_run=false; else tag=$INPUT_TAG dry_run=$INPUT_DRY_RUN; fi
+          if [[ "$EVENT_NAME" == push && "$REF_TYPE" == tag ]]; then tag=$REF_NAME dry_run=false
+          elif [[ "$EVENT_NAME" == push ]]; then tag='' dry_run=true
+          else tag=$INPUT_TAG dry_run=$INPUT_DRY_RUN; fi
           if [[ -z "$tag" ]]; then
             [[ "$dry_run" == true ]] || { echo 'A release needs a windows-v tag; leave dry_run on to build a branch.' >&2; exit 1; }
-            version="$marketing.0" title="AIBar $marketing for Windows (dry run)"
+            version="$marketing.0" title="AIBar $marketing for Windows (build only)"
           else
             [[ "$tag" =~ ^windows-v(.+)\.([1-9][0-9]{0,3})$ && "${BASH_REMATCH[1]}" == "$marketing" ]] || {
               echo "Tag $tag must be windows-v$marketing.<N> (MARKETING_VERSION at that commit is $marketing)" >&2; exit 1; }
@@ -71,13 +87,40 @@ jobs:
           fi
           printf 'tag=%s\nversion=%s\ntitle=%s\ndry_run=%s\n' "$tag" "$version" "$title" "$dry_run" >> "$GITHUB_OUTPUT"
           echo "VERSION=$version" >> "$GITHUB_ENV"
-          echo "Windows release $version (tag '${tag:-none}', dry run: $dry_run)"
+          echo "Windows $version (tag '${tag:-none}', dry run: $dry_run)"
+      # Same pattern as meta/idb and StyleCopAnalyzers: release the CI build of the tagged commit, else build it here.
+      # Caches cannot carry this over: a tag run cannot restore another ref's caches, but it can download artifacts.
+      - name: Reuse the package built for this commit
+        id: reuse
+        if: steps.resolve.outputs.dry_run == 'false'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          sha=$(git rev-parse HEAD)
+          dist=.build/windows-dist/AIBar
+          for id in $(gh run list --workflow release-windows.yml --commit "$sha" --status success --limit 20 \
+              --json databaseId --jq '.[].databaseId'); do
+            rm -rf "$dist"
+            if gh run download "$id" --name staged-windows-x64 --dir "$dist"; then
+              echo "run_id=$id" >> "$GITHUB_OUTPUT"
+              echo "Reusing the package run $id built for $sha"
+              exit 0
+            fi
+          done
+          rm -rf "$dist"
+          echo "No successful run built $sha yet; building it here."
       - name: Install Swift ${{ env.SWIFT_VERSION }}
-        uses: compnerd/gha-setup-swift@57fe462cd3c7b05ae8fcff79b00719312e305257 # main 2026-10-29
+        if: steps.reuse.outputs.run_id == ''
+        uses: compnerd/gha-setup-swift@9ff1ee4c44888c5817fc14d1b257ac8cabb4935f # v0.5.1
         with:
           swift-version: swift-${{ env.SWIFT_VERSION }}-release
           swift-build: ${{ env.SWIFT_VERSION }}-RELEASE
+          cache: true
       - name: Install Qt ${{ env.QT_VERSION }}
+        if: steps.reuse.outputs.run_id == ''
         uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
         with:
           version: ${{ env.QT_VERSION }}
@@ -89,6 +132,7 @@ jobs:
           # Pin the commit moonlight-qt uses for Qt 6.12.1 on windows-2025; return to a PyPI release once one ships.
           aqtsource: git+https://github.com/miurahr/aqtinstall.git@073e34d7c2ab4ae6961ed7cca690b3abd5ba5a7e
       - name: Run QML tests
+        if: steps.reuse.outputs.run_id == ''
         shell: powershell
         env:
           QT_QPA_PLATFORM: offscreen
@@ -101,10 +145,11 @@ jobs:
           $code = $LASTEXITCODE
           if (Test-Path $results) { Get-Content $results }
           if ($code) { throw "QML tests failed ($code)" }
-      - name: Build and package
+      - name: Build and stage
+        if: steps.reuse.outputs.run_id == ''
         shell: powershell
         run: |
-          & Scripts\windows\package-desktop.ps1 -QtDir $env:QT_ROOT_DIR -Version $env:VERSION -Archive
+          & Scripts\windows\package-desktop.ps1 -QtDir $env:QT_ROOT_DIR -Version $env:VERSION
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Check package
         shell: powershell
@@ -113,19 +158,34 @@ jobs:
           foreach ($file in "AIBar.exe", "codexbar.exe", "LICENSE", "THIRD-PARTY-NOTICES.txt", "licenses\LGPL-3.0.txt") {
             if (-not (Test-Path (Join-Path $dist $file) -PathType Leaf)) { throw "Missing $file in the staged package" }
           }
-          # AIBar.exe is a GUI app (no console for --version); its version is a QStringLiteral, stored as UTF-16LE.
-          $exeText = [Text.Encoding]::Unicode.GetString([IO.File]::ReadAllBytes((Join-Path $dist "AIBar.exe")))
-          if (-not $exeText.Contains($env:VERSION)) { throw "AIBar.exe was not built with version $env:VERSION" }
           # The CLI must start with only the DLLs shipped beside it, so hide the Swift and Qt installs on PATH.
           $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
           & (Join-Path $dist "codexbar.exe") --version
           if ($LASTEXITCODE) { throw "codexbar.exe --version failed ($LASTEXITCODE)" }
+      - name: Keep the staged package for a later tag
+        if: steps.reuse.outputs.run_id == ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: staged-windows-x64
+          if-no-files-found: error
+          retention-days: 30
+          path: .build/windows-dist/AIBar
+      - name: Stamp the version and archive
+        if: steps.resolve.outputs.dry_run == 'false'
+        shell: powershell
+        run: |
+          # Both executables read VERSION beside them, so the reused package needs only the release version stamped.
+          & Scripts\windows\package-desktop.ps1 -SkipBuild -Version $env:VERSION -Archive
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $stamped = Get-Content ".build\windows-dist\AIBar\VERSION" -Raw
+          if ($stamped -ne $env:VERSION) { throw "VERSION is '$stamped', expected '$env:VERSION'" }
       - name: Attest build provenance
         if: steps.resolve.outputs.dry_run == 'false'
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: .build/windows-dist/AIBar-${{ env.VERSION }}-windows-x64.zip
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - if: steps.resolve.outputs.dry_run == 'false'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: payload-windows-x64
           if-no-files-found: error

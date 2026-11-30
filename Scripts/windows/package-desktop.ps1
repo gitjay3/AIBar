@@ -37,6 +37,13 @@ Copy-Item (Join-Path $buildDir "release\CodexBarTray.exe") $dist
 # which falls back to WARP without a GPU).
 & "$QtDir\bin\windeployqt.exe" --release --no-translations --no-opengl-sw --skip-plugin-types qmltooling,generic --qmldir (Join-Path $root "Integrations\Linux\qml") (Join-Path $dist "CodexBarTray.exe")
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
+# FluentWinUI3 falls back to Basic and Fusion for some controls; drop the unused style backends windeployqt adds.
+foreach ($style in "Imagine", "Material", "Universal") {
+    Remove-Item -Recurse -Force -ErrorAction SilentlyContinue `
+        (Join-Path $dist "Qt6QuickControls2$style.dll"),
+        (Join-Path $dist "Qt6QuickControls2${style}StyleImpl.dll"),
+        (Join-Path $dist "qml\QtQuick\Controls\$style")
+}
 
 Copy-Item (Join-Path $cliBin "CodexBarCLI.exe") (Join-Path $dist "codexbar.exe")
 if ($env:CODEXBAR_DESKTOP_VERSION) {

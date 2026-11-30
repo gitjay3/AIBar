@@ -25,7 +25,7 @@ Background research and alternatives are in [windows-tray-research.md](windows-t
 # CLI only (debug by default): .build\<triple>\<config>\CodexBarCLI.exe
 powershell -ExecutionPolicy Bypass -File Scripts\windows\build.ps1 [-Configuration release]
 
-# CLI + tray app, staged as a portable folder: .build\windows-dist\CodexBar\
+# CLI + tray app, staged as a portable folder: .build\windows-dist\AIBar\
 powershell -ExecutionPolicy Bypass -File Scripts\windows\package-desktop.ps1 [-QtDir <Qt>\6.12.1\msvc2022_64]
 ```
 
@@ -34,15 +34,14 @@ embeds `Scripts\windows\codexbar.manifest`. That manifest sets the UTF-8 process
 and `-A` Win32 calls in `WindowsPOSIXCompat.swift` read UTF-8 paths in the legacy code page (for example CP949),
 and files under a user name with non-ASCII characters fail to open.
 
-The staged folder holds `CodexBarTray.exe` (the tray app; the name avoids a case-insensitive clash with the CLI),
-`codexbar.exe`, the Qt runtime from `windeployqt`, and the Swift runtime DLLs.
+The staged folder holds `AIBar.exe` (the tray app), `codexbar.exe`, the Qt runtime from `windeployqt`, and the Swift runtime DLLs.
 
 ## Behavior differences from Linux
 
 - A plain launch only adds the tray icon. Clicking it opens Quick View as a dropdown anchored to the icon; it hides
   on focus loss unless pinned. `--settings`, `--quick-view` and the other launcher options work as on Linux.
 - Style: FluentWinUI3 (Linux keeps Fusion).
-- Login startup: the current user's `HKCU\...\CurrentVersion\Run` value `CodexBar`.
+- Login startup: the current user's `HKCU\...\CurrentVersion\Run` value `AIBar`.
 - Notifications: tray balloon/toast messages instead of the freedesktop service.
 - Sign in / Sign out: opens `codex` or `claude` (`.cmd` npm shims included) in Windows Terminal, or `cmd.exe`
   when Windows Terminal is missing. The result shows in that provider's settings row.

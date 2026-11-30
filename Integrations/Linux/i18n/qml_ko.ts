@@ -358,8 +358,8 @@
     <message>
         <location filename="../qml/QuickView.qml" line="607" />
         <location filename="../qml/QuickView.qml" line="615" />
-        <source>About CodexBar</source>
-        <translation>CodexBar 정보</translation>
+        <source>About %1</source>
+        <translation>%1 정보</translation>
     </message>
     <message>
         <location filename="../qml/QuickView.qml" line="608" />
@@ -376,8 +376,8 @@
     <name>SettingsWindow</name>
     <message>
         <location filename="../qml/SettingsWindow.qml" line="10" />
-        <source>CodexBar Settings</source>
-        <translation>CodexBar 설정</translation>
+        <source>%1 Settings</source>
+        <translation>%1 설정</translation>
     </message>
     <message>
         <location filename="../qml/SettingsWindow.qml" line="16" />
@@ -422,8 +422,8 @@
     </message>
     <message>
         <location filename="../qml/SettingsWindow.qml" line="125" />
-        <source>Language of CodexBar windows and menus.</source>
-        <translation>CodexBar 창과 메뉴에 쓰는 언어입니다.</translation>
+        <source>Language of %1 windows and menus.</source>
+        <translation>%1 창과 메뉴에 쓰는 언어입니다.</translation>
     </message>
     <message>
         <location filename="../qml/SettingsWindow.qml" line="129" />
@@ -437,8 +437,8 @@
     </message>
     <message>
         <location filename="../qml/SettingsWindow.qml" line="136" />
-        <source>Open CodexBar in the tray when you sign in.</source>
-        <translation>로그인하면 CodexBar를 트레이에서 시작합니다.</translation>
+        <source>Open %1 in the tray when you sign in.</source>
+        <translation>로그인하면 %1를 트레이에서 시작합니다.</translation>
     </message>
     <message>
         <location filename="../qml/SettingsWindow.qml" line="143" />
@@ -664,8 +664,8 @@
     </message>
     <message>
         <location filename="../qml/SettingsWindow.qml" line="292" />
-        <source>Usage meters or the CodexBar logo.</source>
-        <translation>사용량 막대 또는 CodexBar 로고로 표시합니다.</translation>
+        <source>Usage meters or the %1 logo.</source>
+        <translation>사용량 막대 또는 %1 로고로 표시합니다.</translation>
     </message>
     <message>
         <location filename="../qml/SettingsWindow.qml" line="295" />
@@ -719,8 +719,8 @@
     </message>
     <message>
         <location filename="../qml/SettingsWindow.qml" line="344" />
-        <source>Closing windows keeps CodexBar running</source>
-        <translation>창을 닫아도 CodexBar는 계속 실행됩니다</translation>
+        <source>Closing windows keeps %1 running</source>
+        <translation>창을 닫아도 %1는 계속 실행됩니다</translation>
     </message>
     <message>
         <location filename="../qml/SettingsWindow.qml" line="345" />
@@ -792,8 +792,8 @@
     </message>
     <message>
         <location filename="../main.cpp" line="213" />
-        <source>Quit CodexBar</source>
-        <translation>CodexBar 종료</translation>
+        <source>Quit %1</source>
+        <translation>%1 종료</translation>
     </message>
     <message>
         <location filename="../main.cpp" line="275" />

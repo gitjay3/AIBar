@@ -351,7 +351,7 @@ void DesktopController::updateNotifications(const QVariantList &entries) {
     for (const auto &item : result.property("events").toVariant().toList()) {
         auto event = item.toMap();
 #ifdef Q_OS_WIN
-        emit notificationRequested("CodexBar · " + event.value("provider").toString(), event.value("message").toString());
+        emit notificationRequested("AIBar · " + event.value("provider").toString(), event.value("message").toString());
 #else
         auto message = QDBusMessage::createMethodCall("org.freedesktop.Notifications", "/org/freedesktop/Notifications",
             "org.freedesktop.Notifications", "Notify");
@@ -525,15 +525,16 @@ void DesktopController::loadProviders() {
 static const char *kRunKey = "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 
 bool DesktopController::launchAtLogin() const {
-    return QSettings(kRunKey, QSettings::NativeFormat).contains("CodexBar");
+    return QSettings(kRunKey, QSettings::NativeFormat).contains("AIBar");
 }
 
 bool DesktopController::setLaunchAtLogin(bool enabled) {
     QSettings run(kRunKey, QSettings::NativeFormat);
+    run.remove("CodexBar");
     if (enabled)
-        run.setValue("CodexBar", "\"" + QDir::toNativeSeparators(QCoreApplication::applicationFilePath()) + "\" --background");
+        run.setValue("AIBar", "\"" + QDir::toNativeSeparators(QCoreApplication::applicationFilePath()) + "\" --background");
     else
-        run.remove("CodexBar");
+        run.remove("AIBar");
     run.sync();
     if (run.status() != QSettings::NoError) {
         m_configError = tr("Cannot update login startup."); emit settingsChanged(); return false;

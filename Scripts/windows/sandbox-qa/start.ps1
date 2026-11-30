@@ -13,10 +13,10 @@ param(
 )
 $ErrorActionPreference = "Stop"
 $root = Resolve-Path (Join-Path $PSScriptRoot "..\..\..")
-if (-not $AppDir) { $AppDir = Join-Path $root ".build\windows-dist\CodexBar" }
+if (-not $AppDir) { $AppDir = Join-Path $root ".build\windows-dist\AIBar" }
 $AppDir = (Resolve-Path $AppDir).Path
-if (-not (Test-Path (Join-Path $AppDir "CodexBarTray.exe"))) {
-    throw "CodexBarTray.exe not found in $AppDir; run Scripts\windows\package-desktop.ps1 or pass -AppDir."
+if (-not (Test-Path (Join-Path $AppDir "AIBar.exe"))) {
+    throw "AIBar.exe not found in $AppDir; run Scripts\windows\package-desktop.ps1 or pass -AppDir."
 }
 if (Get-Process WindowsSandbox, WindowsSandboxRemoteSession -ErrorAction SilentlyContinue) {
     throw "Windows Sandbox is already running; close it first (only one sandbox can run at a time)."

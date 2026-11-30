@@ -5,8 +5,8 @@ CONFIG += c++17
 !win32: CONFIG += console
 CONFIG -= app_bundle
 TARGET = codexbar-linux
-# Windows file names are case-insensitive: "CodexBar.exe" would collide with the "codexbar.exe" CLI.
-win32: TARGET = CodexBarTray
+# Windows desktop app is branded as AIBar (and avoids colliding with the bundled codexbar.exe CLI).
+win32: TARGET = AIBar
 win32: LIBS += -ldwmapi
 SOURCES += main.cpp DesktopController.cpp
 HEADERS += DesktopController.h

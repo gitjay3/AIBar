@@ -7,10 +7,11 @@ import "../Shared/Usage.js" as Usage
 // (title and description on the left, control on the right), and changes that apply immediately.
 ApplicationWindow {
     id: window
-    title: qsTr("CodexBar Settings")
+    readonly property bool isWindows: Qt.platform.os === "windows"
+    readonly property string appName: isWindows ? "AIBar" : "CodexBar"
+    title: qsTr("%1 Settings").arg(appName)
     width: 760; height: 560
     minimumWidth: 620; minimumHeight: 440
-    readonly property bool isWindows: Qt.platform.os === "windows"
     readonly property var s: desktop.settings
     property int pane: 0
     readonly property var panes: [qsTr("General"), qsTr("Providers"), qsTr("Notifications"), qsTr("Display"), qsTr("Advanced"), qsTr("About")]
@@ -152,7 +153,7 @@ ApplicationWindow {
                     visible: window.pane === 0
                     SettingRow {
                         title: qsTr("Language")
-                        description: qsTr("Language of CodexBar windows and menus.")
+                        description: qsTr("Language of %1 windows and menus.").arg(window.appName)
                         ChoiceBox {
                             values: ["system", "en", "ko"]
                             // Language names stay in their own language so they can always be found.
@@ -163,7 +164,7 @@ ApplicationWindow {
                     }
                     SettingRow {
                         title: qsTr("Start at login")
-                        description: qsTr("Open CodexBar in the tray when you sign in.")
+                        description: qsTr("Open %1 in the tray when you sign in.").arg(window.appName)
                         Switch {
                             checked: desktop.launchAtLogin
                             onToggled: { desktop.setLaunchAtLogin(checked); checked = Qt.binding(() => desktop.launchAtLogin); }
@@ -352,7 +353,7 @@ ApplicationWindow {
                     }
                     SettingRow {
                         title: qsTr("Tray icon")
-                        description: qsTr("Usage meters or the CodexBar logo.")
+                        description: qsTr("Usage meters or the %1 logo.").arg(window.appName)
                         ChoiceBox {
                             values: ["meters", "icon"]
                             labels: [qsTr("Usage meters"), qsTr("Logo")]
@@ -378,7 +379,7 @@ ApplicationWindow {
                 Section {
                     visible: window.pane === 4
                     SettingRow {
-                        title: "CodexBar CLI"
+                        title: window.appName + " CLI"
                         description: qsTr("Path to %1 used to fetch usage.").arg(window.isWindows ? "codexbar.exe" : "codexbar")
                         TextField {
                             id: executable
@@ -400,11 +401,11 @@ ApplicationWindow {
                 Section {
                     visible: window.pane === 5
                     SettingRow {
-                        title: "CodexBar"
+                        title: window.appName
                         description: qsTr("Version %1").arg(Qt.application.version)
                     }
                     SettingRow {
-                        title: qsTr("Closing windows keeps CodexBar running")
+                        title: qsTr("Closing windows keeps %1 running").arg(window.appName)
                         description: qsTr("Quit from the tray menu.")
                     }
                 }

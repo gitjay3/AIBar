@@ -44,14 +44,14 @@ New-Item -ItemType Directory -Force $config | Out-Null
 @{ language = $language } | ConvertTo-Json | Set-Content -Encoding ascii "$config\linux.json"
 # start.ps1 -FakeCli stages stand-in provider CLIs here.
 if (Test-Path "C:\qa\bin") { $env:PATH = "C:\qa\bin;$env:PATH" }
-$app = Start-Process -FilePath "C:\app\CodexBarTray.exe" -ArgumentList "--settings" -WorkingDirectory "C:\app" -PassThru `
+$app = Start-Process -FilePath "C:\app\AIBar.exe" -ArgumentList "--settings" -WorkingDirectory "C:\app" -PassThru `
     -RedirectStandardError "$out\tray-stderr.log" -RedirectStandardOutput "$out\tray-stdout.log"
 "pid=$($app.Id) language=$language" | Set-Content "$out\ready.txt"
 
 function Get-AppWindow {
     foreach ($window in [SandboxInput]::Windows([uint32]$app.Id)) {
         $parts = $window.Split("|")
-        if ($parts[1] -match "CodexBar") {
+        if ($parts[1] -match "AIBar|CodexBar") {
             $edges = $parts[2].Split(",") | ForEach-Object { [int]$_ }
             return @{ Handle = [IntPtr][long]$parts[0]; X = $edges[0]; Y = $edges[1]
                       W = $edges[2] - $edges[0]; H = $edges[3] - $edges[1] }

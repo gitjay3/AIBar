@@ -5,7 +5,8 @@ import "../Shared/Usage.js" as Usage
 
 ApplicationWindow {
     id: window
-    title: "CodexBar"
+    readonly property string appName: Qt.platform.os === "windows" ? "AIBar" : "CodexBar"
+    title: appName
     width: 420
     height: selectedIndex === -1 ? Math.min(650, 405 + desktop.entries.length * 54) : 680
     minimumWidth: pinned ? 180 : 360; minimumHeight: pinned ? 40 : 400
@@ -160,7 +161,7 @@ ApplicationWindow {
                     sourceSize: Qt.size(32, 32)
                 }
                 Label {
-                    text: window.capsuleEntry ? Usage.providerName(window.capsuleEntry.provider) : "CodexBar"
+                    text: window.capsuleEntry ? Usage.providerName(window.capsuleEntry.provider) : window.appName
                     textFormat: Text.PlainText
                     font.pixelSize: 12
                     font.weight: Font.DemiBold
@@ -234,7 +235,7 @@ ApplicationWindow {
             Layout.leftMargin: 20; Layout.rightMargin: 14
             Layout.topMargin: 12; Layout.bottomMargin: 8
             Label {
-                text: "CodexBar"
+                text: window.appName
                 color: window.primaryText
                 font.pixelSize: 14
                 font.weight: Font.DemiBold
@@ -616,7 +617,7 @@ ApplicationWindow {
             spacing: 1
             ActionRow { text: qsTr("Refresh"); enabled: !desktop.busy; onClicked: desktop.refresh() }
             ActionRow { text: qsTr("Settings…"); onClicked: window.openPage("settings") }
-            ActionRow { text: qsTr("About CodexBar"); onClicked: about.open() }
+            ActionRow { text: qsTr("About %1").arg(window.appName); onClicked: about.open() }
             ActionRow { text: qsTr("Quit"); onClicked: Qt.quit() }
         }
     }
@@ -624,12 +625,12 @@ ApplicationWindow {
         id: about
         anchors.centerIn: parent
         modal: true
-        title: qsTr("About CodexBar")
+        title: qsTr("About %1").arg(window.appName)
         // Explicit button so its label follows the app language (Qt's own translations aren't shipped).
         footer: DialogButtonBox {
             Button { text: qsTr("OK"); DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole }
         }
-        Label { text: "CodexBar " + Qt.application.version; padding: 14 }
+        Label { text: window.appName + " " + Qt.application.version; padding: 14 }
     }
     component ActionRow: Button {
         Layout.fillWidth: true

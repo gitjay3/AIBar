@@ -38,6 +38,12 @@
 #include <unistd.h>
 #endif
 
+#ifdef Q_OS_WIN
+static constexpr auto kAppBrand = "AIBar";
+#else
+static constexpr auto kAppBrand = "CodexBar";
+#endif
+
 static QByteArray request(const QString &socketPath, const QJsonObject &message) {
     QLocalSocket socket;
     socket.connectToServer(socketPath);
@@ -128,7 +134,7 @@ int main(int argc, char **argv) {
     application.reset();
     QApplication app(argc, argv);
     app.setApplicationName("codexbar-linux");
-    app.setApplicationDisplayName("CodexBar");
+    app.setApplicationDisplayName(kAppBrand);
     app.setDesktopFileName("com.steipete.CodexBar");
     app.setQuitOnLastWindowClosed(false);
     app.setWindowIcon(QIcon(":/icon.svg"));
@@ -214,7 +220,7 @@ int main(int argc, char **argv) {
     auto retranslateTray = [settingsAction, refreshAction, quitAction] {
         settingsAction->setText(QCoreApplication::translate("Tray", "Settings…"));
         refreshAction->setText(QCoreApplication::translate("Tray", "Refresh"));
-        quitAction->setText(QCoreApplication::translate("Tray", "Quit CodexBar"));
+        quitAction->setText(QCoreApplication::translate("Tray", "Quit %1").arg(kAppBrand));
     };
     retranslateTray();
     // Connected after applyLanguage, so the new translator is installed first.
@@ -286,7 +292,7 @@ int main(int argc, char **argv) {
     auto updateTray = [&] {
         tray.setVisible(!noTray && controller.settings().value("showTray").toBool());
         const bool used = controller.settings().value("quotaDisplay") == "used";
-        tray.setToolTip("CodexBar · " + (controller.summary().isEmpty()
+        tray.setToolTip(QString("%1 · ").arg(kAppBrand) + (controller.summary().isEmpty()
                 ? QCoreApplication::translate("Tray", "Usage unavailable") : controller.summary()) +
             " · " + (used ? QCoreApplication::translate("Tray", "used") : QCoreApplication::translate("Tray", "remaining")) +
             (controller.stale() ? " · " + QCoreApplication::translate("Tray", "out of date") : QString()));

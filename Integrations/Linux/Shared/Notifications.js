@@ -14,10 +14,10 @@ function transition(previous, entries, threshold) {
             if (!old) return;
             if (old.remaining > limit && window.remaining <= limit) {
                 events.push({kind: "low", provider: row.provider,
-                    message: window.label + ": " + window.remaining + "% quota remaining."});
+                    message: qsTr("%1: %2% quota remaining.").arg(window.label).arg(window.remaining)});
             } else if (old.reset && window.resetsAt && old.reset !== window.resetsAt && window.remaining > old.remaining) {
                 events.push({kind: "reset", provider: row.provider,
-                    message: window.label + " quota reset · " + window.remaining + "% remaining."});
+                    message: qsTr("%1 quota reset · %2% remaining.").arg(window.label).arg(window.remaining)});
             }
         });
         var level = row.statusLevel;
@@ -26,12 +26,18 @@ function transition(previous, entries, threshold) {
             var old = previous[key];
             next[key] = {level: level};
             if (old && old.level !== level) {
-                if (level === "none") events.push({kind: "status", provider: row.provider, message: "Service has recovered."});
-                else events.push({kind: "status", provider: row.provider, message: "Service status changed: " + level + "."});
+                if (level === "none") events.push({kind: "status", provider: row.provider, message: qsTr("Service has recovered.")});
+                else events.push({kind: "status", provider: row.provider, message: qsTr("Service status changed: %1.").arg(statusName(level))});
             }
         }
     });
     return {state: next, events: events};
+}
+
+// Mirrors Usage.js statusText; the two scripts are evaluated separately.
+function statusName(level) {
+    return {minor: qsTr("partial outage"), major: qsTr("major outage"), critical: qsTr("critical issue"),
+        maintenance: qsTr("maintenance")}[level] || level;
 }
 
 function summary(entries) {

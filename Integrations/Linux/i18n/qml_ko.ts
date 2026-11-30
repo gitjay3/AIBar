@@ -1,6 +1,90 @@
 <?xml version='1.0' encoding='utf-8'?>
 <TS version="2.1" language="ko_KR">
 <context>
+    <name>DesktopController</name>
+    <message>
+        <location filename="../DesktopController.cpp" line="95" />
+        <source>Enter a provider ID such as codex, claude, both, or enabled.</source>
+        <translation>codex, claude, both, enabled 같은 공급자 ID를 입력하세요.</translation>
+    </message>
+    <message>
+        <location filename="../DesktopController.cpp" line="98" />
+        <source>Unsupported provider source.</source>
+        <translation>지원하지 않는 공급자 소스입니다.</translation>
+    </message>
+    <message>
+        <location filename="../DesktopController.cpp" line="101" />
+        <source>Unsupported language.</source>
+        <translation>지원하지 않는 언어입니다.</translation>
+    </message>
+    <message>
+        <location filename="../DesktopController.cpp" line="104" />
+        <source>Specify the CodexBar CLI executable.</source>
+        <translation>CodexBar CLI 실행 파일을 지정하세요.</translation>
+    </message>
+    <message>
+        <location filename="../DesktopController.cpp" line="117" />
+        <source>Choose at least one provider (maximum 80).</source>
+        <translation>공급자를 1개 이상 선택하세요(최대 80개).</translation>
+    </message>
+    <message>
+        <location filename="../DesktopController.cpp" line="123" />
+        <source>The provider list contains an invalid or duplicate ID.</source>
+        <translation>공급자 목록에 잘못되었거나 중복된 ID가 있습니다.</translation>
+    </message>
+    <message>
+        <location filename="../DesktopController.cpp" line="131" />
+        <source>Unsupported display preference.</source>
+        <translation>지원하지 않는 표시 설정입니다.</translation>
+    </message>
+    <message>
+        <location filename="../DesktopController.cpp" line="153" />
+        <source>Invalid linux.json. Fix or remove it and restart CodexBar before saving.</source>
+        <translation>linux.json이 올바르지 않습니다. 저장하기 전에 파일을 고치거나 지운 뒤 CodexBar를 다시 시작하세요.</translation>
+    </message>
+    <message>
+        <location filename="../DesktopController.cpp" line="163" />
+        <source>Cannot read linux.json. Check permissions and restart CodexBar.</source>
+        <translation>linux.json을 읽을 수 없습니다. 권한을 확인하고 CodexBar를 다시 시작하세요.</translation>
+    </message>
+    <message>
+        <location filename="../DesktopController.cpp" line="183" />
+        <source>Unknown setting: %1</source>
+        <translation>알 수 없는 설정: %1</translation>
+    </message>
+    <message>
+        <location filename="../DesktopController.cpp" line="189" />
+        <source>Cannot write application settings.</source>
+        <translation>앱 설정을 쓸 수 없습니다.</translation>
+    </message>
+    <message>
+        <location filename="../DesktopController.cpp" line="193" />
+        <source>Cannot save application settings.</source>
+        <translation>앱 설정을 저장할 수 없습니다.</translation>
+    </message>
+    <message>
+        <location filename="../DesktopController.cpp" line="267" />
+        <source>Local spending could not be refreshed. Previous data may be stale.</source>
+        <translation>로컬 지출을 새로 고치지 못했습니다. 이전 데이터가 오래되었을 수 있습니다.</translation>
+    </message>
+    <message>
+        <location filename="../DesktopController.cpp" line="286" />
+        <source>Usage unavailable</source>
+        <translation>사용량을 가져올 수 없음</translation>
+    </message>
+    <message>
+        <location filename="../DesktopController.cpp" line="313" />
+        <source>Some usage could not be refreshed. Previous results may be out of date.</source>
+        <translation>일부 사용량을 새로 고치지 못했습니다. 이전 결과가 오래되었을 수 있습니다.</translation>
+    </message>
+    <message>
+        <location filename="../DesktopController.cpp" line="532" />
+        <location filename="../DesktopController.cpp" line="557" />
+        <source>Cannot update login startup.</source>
+        <translation>로그인 시 시작 설정을 바꿀 수 없습니다.</translation>
+    </message>
+</context>
+<context>
     <name>MenuMetric</name>
     <message>
         <location filename="../qml/MenuMetric.qml" line="27" />
@@ -13,6 +97,49 @@
         <location filename="../qml/MenuMetric.qml" line="53" />
         <source>%1% left</source>
         <translation>%1% 남음</translation>
+    </message>
+</context>
+<context>
+    <name>Notifications</name>
+    <message>
+        <location filename="../Shared/Notifications.js" line="17" />
+        <source>%1: %2% quota remaining.</source>
+        <translation>%1: 할당량 %2% 남음.</translation>
+    </message>
+    <message>
+        <location filename="../Shared/Notifications.js" line="20" />
+        <source>%1 quota reset · %2% remaining.</source>
+        <translation>%1 할당량 재설정 · %2% 남음.</translation>
+    </message>
+    <message>
+        <location filename="../Shared/Notifications.js" line="29" />
+        <source>Service has recovered.</source>
+        <translation>서비스가 복구되었습니다.</translation>
+    </message>
+    <message>
+        <location filename="../Shared/Notifications.js" line="30" />
+        <source>Service status changed: %1.</source>
+        <translation>서비스 상태 변경: %1.</translation>
+    </message>
+    <message>
+        <location filename="../Shared/Notifications.js" line="39" />
+        <source>partial outage</source>
+        <translation>일부 장애</translation>
+    </message>
+    <message>
+        <location filename="../Shared/Notifications.js" line="39" />
+        <source>major outage</source>
+        <translation>주요 장애</translation>
+    </message>
+    <message>
+        <location filename="../Shared/Notifications.js" line="39" />
+        <source>critical issue</source>
+        <translation>심각한 장애</translation>
+    </message>
+    <message>
+        <location filename="../Shared/Notifications.js" line="40" />
+        <source>maintenance</source>
+        <translation>점검 중</translation>
     </message>
 </context>
 <context>
@@ -655,6 +782,26 @@
         <location filename="../main.cpp" line="213" />
         <source>Quit CodexBar</source>
         <translation>CodexBar 종료</translation>
+    </message>
+    <message>
+        <location filename="../main.cpp" line="275" />
+        <source>Usage unavailable</source>
+        <translation>사용량을 가져올 수 없음</translation>
+    </message>
+    <message>
+        <location filename="../main.cpp" line="276" />
+        <source>used</source>
+        <translation>사용됨</translation>
+    </message>
+    <message>
+        <location filename="../main.cpp" line="276" />
+        <source>remaining</source>
+        <translation>남음</translation>
+    </message>
+    <message>
+        <location filename="../main.cpp" line="277" />
+        <source>out of date</source>
+        <translation>오래된 정보</translation>
     </message>
 </context>
 <context>

@@ -270,8 +270,11 @@ int main(int argc, char **argv) {
 #endif
     auto updateTray = [&] {
         tray.setVisible(!noTray && controller.settings().value("showTray").toBool());
-        tray.setToolTip("CodexBar · " + (controller.summary().isEmpty() ? "Usage unavailable" : controller.summary()) +
-            " · " + controller.settings().value("quotaDisplay").toString() + (controller.stale() ? " · out of date" : ""));
+        const bool used = controller.settings().value("quotaDisplay") == "used";
+        tray.setToolTip("CodexBar · " + (controller.summary().isEmpty()
+                ? QCoreApplication::translate("Tray", "Usage unavailable") : controller.summary()) +
+            " · " + (used ? QCoreApplication::translate("Tray", "used") : QCoreApplication::translate("Tray", "remaining")) +
+            (controller.stale() ? " · " + QCoreApplication::translate("Tray", "out of date") : QString()));
         if (controller.settings().value("trayStyle") == "icon") { tray.setIcon(QIcon(":/icon.svg")); return; }
         QVariantList windows;
         if (!controller.entries().isEmpty()) windows = controller.entries().first().toMap().value("windows").toList();

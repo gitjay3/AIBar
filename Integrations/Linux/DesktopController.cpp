@@ -92,16 +92,16 @@ QJSValue DesktopController::call(const QJSValue &model, const QString &function,
 
 bool DesktopController::validate(QVariantMap &values) {
     if (!QRegularExpression("^[a-z0-9-]{1,80}$").match(values.value("provider").toString()).hasMatch()) {
-        m_configError = "Enter a provider ID such as codex, claude, both, or enabled."; return false;
+        m_configError = tr("Enter a provider ID such as codex, claude, both, or enabled."); return false;
     }
     if (!QStringList{"auto", "oauth", "cli", "api", "web"}.contains(values.value("source").toString())) {
-        m_configError = "Unsupported provider source."; return false;
+        m_configError = tr("Unsupported provider source."); return false;
     }
     if (!QStringList{"system", "en", "ko"}.contains(values.value("language").toString())) {
-        m_configError = "Unsupported language."; return false;
+        m_configError = tr("Unsupported language."); return false;
     }
     if (values.value("executable").toString().trimmed().isEmpty()) {
-        m_configError = "Specify the CodexBar CLI executable."; return false;
+        m_configError = tr("Specify the CodexBar CLI executable."); return false;
     }
     for (const auto &key : {"refreshSeconds", "accountIndex", "notifyThreshold", "barProviders"}) {
         bool ok = false;
@@ -114,13 +114,13 @@ bool DesktopController::validate(QVariantMap &values) {
     }
     const auto order = values.value("providerOrder").toStringList();
     if (order.size() > 80 || (values.value("provider") == "custom" && order.isEmpty())) {
-        m_configError = "Choose at least one provider (maximum 80)."; return false;
+        m_configError = tr("Choose at least one provider (maximum 80)."); return false;
     }
     QStringList unique;
     for (const auto &id : order) {
         if (!QRegularExpression("^[a-z0-9-]{1,80}$").match(id).hasMatch() ||
             QStringList{"all", "both", "enabled", "custom"}.contains(id) || unique.contains(id)) {
-            m_configError = "The provider list contains an invalid or duplicate ID."; return false;
+            m_configError = tr("The provider list contains an invalid or duplicate ID."); return false;
         }
         unique.append(id);
     }
@@ -128,7 +128,7 @@ bool DesktopController::validate(QVariantMap &values) {
     if (!QStringList{"remaining", "used"}.contains(values.value("quotaDisplay").toString()) ||
         !QStringList{"countdown", "absolute", "both"}.contains(values.value("resetDisplay").toString()) ||
         !QStringList{"meters", "icon"}.contains(values.value("trayStyle").toString())) {
-        m_configError = "Unsupported display preference."; return false;
+        m_configError = tr("Unsupported display preference."); return false;
     }
     for (const auto &key : {"allAccounts", "showIdentity", "showCosts", "showStatus", "notifications", "showTray", "compactQuickView", "refreshOnOpen", "showPace", "showBarDetail", "showScopedCaps", "warningColors", "followOmarchyTheme"})
         values[key] = values.value(key).toBool();
@@ -150,7 +150,7 @@ void DesktopController::loadSettings(const QString &cliOverride) {
         const auto document = QJsonDocument::fromJson(file.readAll(), &parse);
         if (parse.error != QJsonParseError::NoError || !document.isObject()) {
             m_configBlocked = true;
-            m_configError = "Invalid linux.json. Fix or remove it and restart CodexBar before saving.";
+            m_configError = tr("Invalid linux.json. Fix or remove it and restart CodexBar before saving.");
         } else {
             const auto loaded = document.object().toVariantMap();
             for (auto it = loaded.begin(); it != loaded.end(); ++it) if (candidate.contains(it.key())) candidate[it.key()] = it.value();
@@ -160,7 +160,7 @@ void DesktopController::loadSettings(const QString &cliOverride) {
     }
     if (file.exists() && !file.isOpen()) {
         m_configBlocked = true;
-        m_configError = "Cannot read linux.json. Check permissions and restart CodexBar.";
+        m_configError = tr("Cannot read linux.json. Check permissions and restart CodexBar.");
     }
     if (!cliOverride.isEmpty()) m_settings["executable"] = cliOverride;
 }
@@ -180,17 +180,17 @@ bool DesktopController::saveSettings(const QVariantMap &changes) {
     if (m_configBlocked) { emit settingsChanged(); return false; }
     QVariantMap next = m_settings;
     for (auto it = changes.begin(); it != changes.end(); ++it) {
-        if (!next.contains(it.key())) { m_configError = "Unknown setting: " + it.key(); emit settingsChanged(); return false; }
+        if (!next.contains(it.key())) { m_configError = tr("Unknown setting: %1").arg(it.key()); emit settingsChanged(); return false; }
         next[it.key()] = it.value();
     }
     if (!validate(next)) { emit settingsChanged(); return false; }
     QDir().mkpath(QFileInfo(m_configPath).absolutePath());
     QSaveFile file(m_configPath);
-    if (!file.open(QIODevice::WriteOnly)) { m_configError = "Cannot write application settings."; emit settingsChanged(); return false; }
+    if (!file.open(QIODevice::WriteOnly)) { m_configError = tr("Cannot write application settings."); emit settingsChanged(); return false; }
     file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
     const auto encoded = QJsonDocument::fromVariant(next).toJson(QJsonDocument::Indented);
     if (file.write(encoded) != encoded.size() || !file.commit()) {
-        m_configError = "Cannot save application settings."; emit settingsChanged(); return false;
+        m_configError = tr("Cannot save application settings."); emit settingsChanged(); return false;
     }
     bool queryChanged = false;
     for (const auto &key : {"provider", "providerOrder", "source", "executable", "accountIndex", "allAccounts", "showIdentity", "showStatus", "showCosts"})
@@ -264,7 +264,7 @@ void DesktopController::probe(QProcess &process, const QStringList &command, boo
         const auto parsed = call(m_usageModel, cost ? "costs" : "rows", arguments);
         const bool invalid = failed || parsed.isError() || !parsed.isArray() || output->size() > 8 * 1024 * 1024;
         if (cost) {
-            if (invalid) m_costError = "Local spending could not be refreshed. Previous data may be stale.";
+            if (invalid) m_costError = tr("Local spending could not be refreshed. Previous data may be stale.");
             else { m_spending = parsed.toVariant().toList(); m_costError.clear(); m_costUpdated = QDateTime::currentMSecsSinceEpoch(); }
         } else {
             const bool custom = m_settings.value("provider") == "custom";
@@ -283,7 +283,7 @@ void DesktopController::probe(QProcess &process, const QStringList &command, boo
             if (invalid || !failure.isEmpty() || (specific && std::all_of(rows.cbegin(), rows.cend(), failedRow))) {
                 m_batchFailed = true;
                 if (!rows.isEmpty()) failure = rows.first().toMap().value("error").toString();
-                const auto message = failure.isEmpty() ? QStringLiteral("Usage unavailable") : failure;
+                const auto message = failure.isEmpty() ? tr("Usage unavailable") : failure;
                 const auto count = m_batchEntries.size();
                 for (const auto &entry : m_entries) {
                     auto retained = entry.toMap();
@@ -310,7 +310,7 @@ void DesktopController::probe(QProcess &process, const QStringList &command, boo
             updateLabels();
             if (m_batchFailed) {
                 m_error = m_entries.isEmpty() && !failure.isEmpty() ? failure :
-                    QStringLiteral("Some usage could not be refreshed. Previous results may be out of date.");
+                    tr("Some usage could not be refreshed. Previous results may be out of date.");
                 m_noticeState = m_engine.newObject();
             } else {
                 m_error.clear(); m_updated = QDateTime::currentMSecsSinceEpoch(); updateNotifications(m_entries);
@@ -529,7 +529,7 @@ bool DesktopController::setLaunchAtLogin(bool enabled) {
         run.remove("CodexBar");
     run.sync();
     if (run.status() != QSettings::NoError) {
-        m_configError = "Cannot update login startup."; emit settingsChanged(); return false;
+        m_configError = tr("Cannot update login startup."); emit settingsChanged(); return false;
     }
     m_configError.clear(); emit settingsChanged(); return true;
 }
@@ -554,7 +554,7 @@ bool DesktopController::setLaunchAtLogin(bool enabled) {
         .arg(executable, enabled ? "false" : "true").toUtf8();
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly) || file.write(content) != content.size() || !file.commit()) {
-        m_configError = "Cannot update login startup."; emit settingsChanged(); return false;
+        m_configError = tr("Cannot update login startup."); emit settingsChanged(); return false;
     }
     m_configError.clear(); emit settingsChanged(); return true;
 }

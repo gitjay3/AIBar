@@ -14,7 +14,7 @@ RESOURCES += desktop.qrc provider_icons
 # UI translations: lupdate scans the QML/JS, lrelease embeds the .qm files under :/i18n.
 TRANSLATIONS = i18n/qml_ko.ts
 CONFIG += lrelease embed_translations
-lupdate_only { SOURCES += qml/*.qml Shared/Usage.js }
+lupdate_only { SOURCES += qml/*.qml Shared/Usage.js Shared/Notifications.js }
 provider_icons.files = $$files($$PWD/../../Sources/CodexBar/Resources/ProviderIcon-*.svg)
 provider_icons.prefix = /logos
 provider_icons.base = $$PWD/../../Sources/CodexBar/Resources

@@ -72,15 +72,12 @@ public struct CLIUsageCache: Codable, Sendable {
 
     #if os(Windows)
     /// Windows has no menu bar app writing this cache, and the POSIX owner/mode checks do not apply.
-    public static func write(_ cache: CLIUsageCache, to url: URL = defaultURL()) throws {
-        _ = cache
-        _ = url
+    public static func write(_: CLIUsageCache, to _: URL = defaultURL()) throws {
         throw CocoaError(.featureUnsupported)
     }
 
-    public static func load(from url: URL = defaultURL()) -> CLIUsageCache? {
-        _ = url
-        return nil
+    public static func load(from _: URL = defaultURL()) -> CLIUsageCache? {
+        nil
     }
     #else
     /// Atomic write of a `0600` file inside a same-user `0700` directory (never a symlink).

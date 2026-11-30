@@ -78,7 +78,6 @@ public func rename(_ source: UnsafePointer<CChar>, _ destination: UnsafePointer<
 
 public let S_IRUSR: mode_t = 0o400
 public let S_IWUSR: mode_t = 0o200
-public let S_IXUSR: mode_t = 0o100
 
 // Windows files carry ACLs, not owner IDs or mode bits: the CRT reports `st_uid == 0`, so the current
 // user is 0 as well, and chmod-style tightening is left to the profile directory's inherited ACL.
@@ -128,7 +127,6 @@ public func fstatat(_: Int32, _ path: UnsafePointer<CChar>, _ info: UnsafeMutabl
 extension stat {
     public var st_mtimespec: timespec { timespec(tv_sec: self.st_mtime, tv_nsec: 0) }
     public var st_ctimespec: timespec { timespec(tv_sec: self.st_ctime, tv_nsec: 0) }
-    public var st_atimespec: timespec { timespec(tv_sec: self.st_atime, tv_nsec: 0) }
 }
 
 @discardableResult
@@ -137,15 +135,9 @@ public func setenv(_ name: UnsafePointer<CChar>, _ value: UnsafePointer<CChar>, 
     return _putenv_s(name, value) == 0 ? 0 : -1
 }
 
-@discardableResult
-public func unsetenv(_ name: UnsafePointer<CChar>) -> Int32 {
-    _putenv_s(name, "") == 0 ? 0 : -1
-}
-
 public let PATH_MAX: Int32 = 32767
 public let SIGKILL: Int32 = 9
 public let SIGHUP: Int32 = 1
-public let SIGQUIT: Int32 = 3
 public let SIGPIPE: Int32 = 13
 
 /// `realpath(3)` via the CRT's `_fullpath`; callers already fall back to Foundation when this fails.

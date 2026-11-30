@@ -18,8 +18,8 @@ download.qt.io 저장소 메타데이터, learn.microsoft.com, GitHub 저장소)
 >   그래서 Python 설치는 필요 없었다.
 > - 트레이 앱 실행 파일은 `codexbar-desktop.exe`가 아니라 `CodexBarTray.exe`다(CLI `codexbar.exe`와 대소문자만 다른
 >   이름 충돌을 피함).
-> - `package-desktop.ps1`이 만든 배포 폴더는 약 275 MB다. `codexbar.exe` 약 100 MB, ICU 약 37 MB,
->   `opengl32sw.dll` 약 20 MB가 크다.
+> - `package-desktop.ps1`이 만든 배포 폴더는 약 254 MB다. `codexbar.exe` 약 100 MB와 ICU 약 37 MB가 크다.
+>   쓰지 않는 `opengl32sw.dll`(약 20 MB)과 `qmltooling`/`generic` 플러그인은 배포하지 않는다.
 > - VC 런타임 DLL은 Swift 런타임 폴더의 DLL을 복사할 때 함께 들어간다(app-local 배포). windeployqt는
 >   `VCINSTALLDIR`이 없어서 런타임을 복사하지 않는다는 경고만 낸다.
 

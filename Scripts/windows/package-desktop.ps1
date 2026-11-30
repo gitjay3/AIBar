@@ -25,10 +25,13 @@ cmd /c "call `"$vcvars`" >nul && cd /d `"$buildDir`" && `"$QtDir\bin\qmake.exe`"
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
 $dist = Join-Path $root ".build\windows-dist\CodexBar"
-if (Test-Path $dist) { Remove-Item -Recurse -Force $dist }
+# Empty the folder rather than deleting it: it may be open or mapped into Windows Sandbox (sandbox-qa).
 New-Item -ItemType Directory -Force $dist | Out-Null
+Get-ChildItem $dist -Force | Remove-Item -Recurse -Force
 Copy-Item (Join-Path $buildDir "release\CodexBarTray.exe") $dist
-& "$QtDir\bin\windeployqt.exe" --release --no-translations --qmldir (Join-Path $root "Integrations\Linux\qml") (Join-Path $dist "CodexBarTray.exe")
+# The app needs no QML debugging, generic input plugins or the software OpenGL fallback (Qt Quick uses Direct3D 11,
+# which falls back to WARP without a GPU).
+& "$QtDir\bin\windeployqt.exe" --release --no-translations --no-opengl-sw --skip-plugin-types qmltooling,generic --qmldir (Join-Path $root "Integrations\Linux\qml") (Join-Path $dist "CodexBarTray.exe")
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
 Copy-Item (Join-Path $cliBin "CodexBarCLI.exe") (Join-Path $dist "codexbar.exe")

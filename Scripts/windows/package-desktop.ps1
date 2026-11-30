@@ -16,8 +16,12 @@ if ($LASTEXITCODE) { exit $LASTEXITCODE }
 $cliBin = (swift build -c release --show-bin-path).Trim()
 
 $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+if (-not (Test-Path $vswhere)) { throw "vswhere.exe not found; install Visual Studio Build Tools." }
 $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+if (-not $vsPath) { throw "Visual Studio C++ x64 build tools not found." }
 $vcvars = Join-Path $vsPath "VC\Auxiliary\Build\vcvars64.bat"
+$versionLine = Select-String -Path (Join-Path $root "version.env") -Pattern "^MARKETING_VERSION=(.+)$" | Select-Object -First 1
+if ($versionLine) { $env:CODEXBAR_DESKTOP_VERSION = $versionLine.Matches[0].Groups[1].Value.Trim() }
 $buildDir = Join-Path $root ".build\windows-desktop"
 New-Item -ItemType Directory -Force $buildDir | Out-Null
 $pro = Join-Path $root "Integrations\Linux\codexbar-linux.pro"
@@ -35,9 +39,15 @@ Copy-Item (Join-Path $buildDir "release\CodexBarTray.exe") $dist
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
 Copy-Item (Join-Path $cliBin "CodexBarCLI.exe") (Join-Path $dist "codexbar.exe")
+if ($env:CODEXBAR_DESKTOP_VERSION) {
+    Set-Content -Path (Join-Path $dist "VERSION") -Value $env:CODEXBAR_DESKTOP_VERSION -Encoding ascii -NoNewline
+}
 Get-ChildItem $cliBin -Directory -Filter "*.bundle" | Copy-Item -Destination $dist -Recurse
 # The Swift runtime is not installed on end-user PCs; ship it beside the CLI.
-$swiftRuntime = Get-ChildItem "$env:LOCALAPPDATA\Programs\Swift\Runtimes\*\usr\bin" -Directory | Sort-Object FullName -Descending | Select-Object -First 1
+$swiftRuntime = Get-ChildItem "$env:LOCALAPPDATA\Programs\Swift\Runtimes\*\usr\bin" -Directory -ErrorAction SilentlyContinue |
+    Sort-Object { [version](Split-Path -Leaf (Split-Path -Parent (Split-Path -Parent $_.FullName))) } -Descending |
+    Select-Object -First 1
+if (-not $swiftRuntime) { throw "Swift runtime DLLs not found under %LOCALAPPDATA%\Programs\Swift\Runtimes." }
 Copy-Item (Join-Path $swiftRuntime.FullName "*.dll") $dist
 
 $size = "{0:N0} MB" -f ((Get-ChildItem $dist -Recurse | Measure-Object Length -Sum).Sum / 1MB)

@@ -89,4 +89,5 @@ Only one sandbox runs at a time. Windows 11 24H2 also ships the `wsb` CLI (`wsb 
 
 - No installer or signing: the staged folder is portable and per-user.
 - The Usage & Spend window (`--usage`, `--spending`) is not translated; the Windows tray never opens it.
-- Kimi desktop session discovery expects POSIX paths and does not find a Windows install.
+- Kimi desktop session discovery, Cursor local app auth (`%APPDATA%\Cursor`), Kiro CLI local state (`%APPDATA%\kiro-cli`),
+  and Antigravity local port discovery (`lsof`/`/proc`) are POSIX-only and do not read Windows installs yet.

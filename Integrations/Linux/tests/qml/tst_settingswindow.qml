@@ -167,4 +167,27 @@ TestCase {
         compare(codex.description, "Always shown: at least one provider stays on");
         compare(providerRow(view.contentItem, "claude").description, "Hidden");
     }
+
+    function firstComboBox(item) {
+        if (item instanceof ComboBox)
+            return item;
+        for (var child of item.children) {
+            var found = firstComboBox(child);
+            if (found)
+                return found;
+        }
+        return null;
+    }
+
+    function test_choiceBoxPreservesSelectionWhenModelChanges() {
+        desktop.settings = Object.assign({}, desktop.settings, {language: "ko"});
+        var view = createTemporaryObject(settingsComponent, testCase, {visible: true, pane: 0});
+        verify(view);
+        var box = firstComboBox(view.contentItem);
+        verify(box);
+        compare(box.currentIndex, 2);
+        // Replacing the labels array mimics engine.retranslate() during a language switch.
+        box.labels = ["시스템 기본값", "English", "한국어"];
+        compare(box.currentIndex, 2);
+    }
 }

@@ -24,6 +24,7 @@ struct AntigravityLocalhostSessionLifetimeTests {
         #expect(first.delegate is LocalhostSessionDelegate)
     }
 
+    #if !os(Windows)
     @Test
     func `concurrent requests to a closed localhost port all throw without teardown churn`() async throws {
         try await Self.withClosedLoopbackPort { port in
@@ -95,4 +96,5 @@ struct AntigravityLocalhostSessionLifetimeTests {
         guard nameResult == 0 else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
         await operation(Int(UInt16(bigEndian: address.sin_port)))
     }
+    #endif
 }

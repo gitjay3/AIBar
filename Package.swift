@@ -188,12 +188,14 @@ let package = Package(
                     "CodexBarCore",
                     "CodexBarCLI",
                     .target(name: "CSQLite3", condition: .when(platforms: [.linux])),
+                    .target(name: "CWinSQLite3", condition: .when(platforms: [.windows])),
                 ],
                 path: "TestsLinux",
                 swiftSettings: [
                     .enableUpcomingFeature("StrictConcurrency"),
                     .enableExperimentalFeature("SwiftTesting"),
-                ]),
+                ],
+                linkerSettings: sqlite3LinkerSettings),
         ]
 
         #if os(macOS)

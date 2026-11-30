@@ -7,9 +7,11 @@ import Testing
 import SQLite3
 #elseif canImport(CSQLite3)
 import CSQLite3
+#elseif canImport(CWinSQLite3)
+import CWinSQLite3
 #endif
 
-#if canImport(SQLite3) || canImport(CSQLite3)
+#if canImport(SQLite3) || canImport(CSQLite3) || canImport(CWinSQLite3)
 @Suite
 struct OpenCodeGoLinuxTests {
     @Test

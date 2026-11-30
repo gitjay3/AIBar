@@ -535,18 +535,31 @@ extension CostUsageStore {
     }
 
     private static func databaseIdentity(at url: URL) -> DatabaseIdentity? {
+        #if os(Windows)
+        guard let components = windowsFileIdentityComponents(at: url) else { return nil }
+        return DatabaseIdentity(device: components.device, inode: components.inode)
+        #else
         guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
               let device = attributes[.systemNumber] as? NSNumber,
               let inode = attributes[.systemFileNumber] as? NSNumber else { return nil }
         return DatabaseIdentity(device: device.uint64Value, inode: inode.uint64Value)
+        #endif
     }
 
     private func connectionMatchesPath(_ database: OpaquePointer) throws -> Bool {
         var moved: Int32 = 0
         // Path attributes alone cannot identify the file held by SQLite after replacement.
-        guard sqlite3_file_control(database, "main", SQLITE_FCNTL_HAS_MOVED, &moved) == SQLITE_OK else {
+        let controlResult = sqlite3_file_control(database, "main", SQLITE_FCNTL_HAS_MOVED, &moved)
+        #if os(Windows)
+        // SQLite's Windows VFS returns SQLITE_NOTFOUND for SQLITE_FCNTL_HAS_MOVED; fall back to handle identity below.
+        guard controlResult == SQLITE_OK || controlResult == SQLITE_NOTFOUND else {
             throw StoreError.sqlite(SQLITE_IOERR)
         }
+        #else
+        guard controlResult == SQLITE_OK else {
+            throw StoreError.sqlite(SQLITE_IOERR)
+        }
+        #endif
         guard moved == 0, let identity = self.connection?.identity else { return false }
         return identity == Self.databaseIdentity(at: self.databaseURL)
     }

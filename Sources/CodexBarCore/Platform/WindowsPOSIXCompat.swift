@@ -19,12 +19,23 @@ public let O_CLOEXEC: Int32 = 0
 public let O_NOFOLLOW: Int32 = 0
 public let O_NONBLOCK: Int32 = 0
 
+/// Strips the RFC 8089 leading "/" that Swift 6 Foundation's `URL.path` prepends before a drive letter ("/C:/...").
+private func windowsNormalizedPath(_ path: UnsafePointer<CChar>) -> UnsafePointer<CChar> {
+    if path[0] == CChar(UInt8(ascii: "/")),
+       path[1] != 0,
+       path[2] == CChar(UInt8(ascii: ":"))
+    {
+        return path.advanced(by: 1)
+    }
+    return path
+}
+
 /// Shadows the CRT `open`, which defaults to text mode and would rewrite line endings; always binary here.
 public func open(_ path: UnsafePointer<CChar>, _ flags: Int32, _ mode: Int32 = 0) -> Int32 {
     var descriptor: Int32 = -1
     let writable = (mode == 0 && (flags & O_CREAT) != 0) || (mode & 0o200) != 0
     let permission = writable ? _S_IREAD | _S_IWRITE : _S_IREAD
-    let error = _sopen_s(&descriptor, path, flags | _O_BINARY, _SH_DENYNO, Int32(permission))
+    let error = _sopen_s(&descriptor, windowsNormalizedPath(path), flags | _O_BINARY, _SH_DENYNO, Int32(permission))
     return error == 0 ? descriptor : -1
 }
 
@@ -61,16 +72,20 @@ public func fsync(_ descriptor: Int32) -> Int32 {
 }
 
 public func mkdir(_ path: UnsafePointer<CChar>, _: mode_t) -> Int32 {
-    _mkdir(path)
+    _mkdir(windowsNormalizedPath(path))
 }
 
 public func chmod(_ path: UnsafePointer<CChar>, _ mode: mode_t) -> Int32 {
-    _chmod(path, mode & 0o200 == 0 ? _S_IREAD : _S_IREAD | _S_IWRITE)
+    _chmod(windowsNormalizedPath(path), mode & 0o200 == 0 ? _S_IREAD : _S_IREAD | _S_IWRITE)
 }
 
 /// Shadows the CRT `rename`, which fails when the destination exists; POSIX callers rely on atomic replace.
 public func rename(_ source: UnsafePointer<CChar>, _ destination: UnsafePointer<CChar>) -> Int32 {
-    guard MoveFileExA(source, destination, DWORD(MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) else {
+    guard MoveFileExA(
+        windowsNormalizedPath(source),
+        windowsNormalizedPath(destination),
+        DWORD(MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+    else {
         _set_errno(GetLastError() == DWORD(ERROR_ACCESS_DENIED) ? EACCES : EIO)
         return -1
     }
@@ -116,11 +131,11 @@ public let AT_FDCWD: Int32 = -100
 public let AT_SYMLINK_NOFOLLOW: Int32 = 0x100
 
 public func lstat(_ path: UnsafePointer<CChar>, _ info: UnsafeMutablePointer<stat>) -> Int32 {
-    stat(path, info)
+    stat(windowsNormalizedPath(path), info)
 }
 
 public func fstatat(_: Int32, _ path: UnsafePointer<CChar>, _ info: UnsafeMutablePointer<stat>, _: Int32) -> Int32 {
-    stat(path, info)
+    stat(windowsNormalizedPath(path), info)
 }
 
 /// Darwin-style timestamp accessors; the CRT records whole seconds only.
@@ -147,21 +162,21 @@ public func realpath(
     _ path: UnsafePointer<CChar>,
     _ resolved: UnsafeMutablePointer<CChar>?) -> UnsafeMutablePointer<CChar>?
 {
-    // Swift 6 Foundation's URL.path prepends "/" before a drive letter (e.g. "/C:/...").
-    var normalized = path
-    if normalized[0] == CChar(UInt8(ascii: "/")),
-       normalized[1] != 0,
-       normalized[2] == CChar(UInt8(ascii: ":"))
-    {
-        normalized = normalized.advanced(by: 1)
-    }
+    let normalized = windowsNormalizedPath(path)
     guard GetFileAttributesA(normalized) != INVALID_FILE_ATTRIBUTES else { return nil }
     guard let resolved else { return _fullpath(nil, normalized, 0) }
     return _fullpath(resolved, normalized, Int(PATH_MAX))
 }
 
 /// Stable volume + file index identity for Windows, where UCRT `stat().st_ino` is always 0.
-func windowsFileIdentity(at url: URL) -> String? {
+func windowsFileIdentityComponents(handle: HANDLE) -> (device: UInt64, inode: UInt64)? {
+    var info = BY_HANDLE_FILE_INFORMATION()
+    guard GetFileInformationByHandle(handle, &info) else { return nil }
+    let fileIndex = (UInt64(info.nFileIndexHigh) << 32) | UInt64(info.nFileIndexLow)
+    return (device: UInt64(info.dwVolumeSerialNumber), inode: fileIndex)
+}
+
+func windowsFileIdentityComponents(at url: URL) -> (device: UInt64, inode: UInt64)? {
     url.withUnsafeFileSystemRepresentation { pointer in
         guard let pointer else { return nil }
         let wide = String(cString: pointer).utf16 + [0]
@@ -177,11 +192,24 @@ func windowsFileIdentity(at url: URL) -> String? {
         }
         guard let handle, handle != INVALID_HANDLE_VALUE else { return nil }
         defer { CloseHandle(handle) }
-        var info = BY_HANDLE_FILE_INFORMATION()
-        guard GetFileInformationByHandle(handle, &info) else { return nil }
-        let fileIndex = (UInt64(info.nFileIndexHigh) << 32) | UInt64(info.nFileIndexLow)
-        return "\(info.dwVolumeSerialNumber):\(fileIndex)"
+        return windowsFileIdentityComponents(handle: handle)
     }
+}
+
+func windowsFileIdentity(handle: HANDLE) -> String? {
+    guard let components = windowsFileIdentityComponents(handle: handle) else { return nil }
+    return "\(components.device):\(components.inode)"
+}
+
+func windowsFileIdentity(descriptor: Int32) -> String? {
+    let rawHandle = _get_osfhandle(descriptor)
+    guard rawHandle != -1, let handle = HANDLE(bitPattern: rawHandle) else { return nil }
+    return windowsFileIdentity(handle: handle)
+}
+
+func windowsFileIdentity(at url: URL) -> String? {
+    guard let components = windowsFileIdentityComponents(at: url) else { return nil }
+    return "\(components.device):\(components.inode)"
 }
 
 @discardableResult

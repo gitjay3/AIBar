@@ -15,8 +15,14 @@ struct SQLiteIdleDatabaseState: Equatable {
         guard !FileManager.default.fileExists(atPath: resolved.path + "-wal"),
               let attributes = try? FileManager.default.attributesOfItem(atPath: resolved.path),
               let size = (attributes[.size] as? NSNumber)?.uint64Value,
-              let modified = attributes[.modificationDate] as? Date,
-              let fileNumber = (attributes[.systemFileNumber] as? NSNumber)?.uint64Value,
+              let modified = attributes[.modificationDate] as? Date
+        else { return nil }
+        #if os(Windows)
+        let fileNumber = windowsFileIdentityComponents(at: resolved)?.inode
+        #else
+        let fileNumber = (attributes[.systemFileNumber] as? NSNumber)?.uint64Value
+        #endif
+        guard let fileNumber,
               let handle = try? FileHandle(forReadingFrom: resolved)
         else { return nil }
         defer { try? handle.close() }

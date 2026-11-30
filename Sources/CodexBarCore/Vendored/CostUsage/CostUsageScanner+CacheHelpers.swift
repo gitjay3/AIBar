@@ -466,11 +466,16 @@ extension CostUsageScanner {
         let modifiedSeconds = Int64(info.st_mtimespec.tv_sec)
         let modifiedNanoseconds = Int64(info.st_mtimespec.tv_nsec)
         #endif
+        #if os(Windows)
+        let fileId = windowsFileIdentity(at: fileURL) ?? "\(info.st_dev):\(info.st_ino)"
+        #else
+        let fileId = "\(info.st_dev):\(info.st_ino)"
+        #endif
         return CodexFileMetadata(
             path: path,
             mtimeUnixMs: modifiedSeconds * 1000 + modifiedNanoseconds / 1_000_000,
             size: Int64(info.st_size),
-            fileId: "\(info.st_dev):\(info.st_ino)")
+            fileId: fileId)
     }
 
     static func dropCachedCodexFile(

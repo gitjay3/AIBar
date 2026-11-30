@@ -49,8 +49,13 @@ struct CostUsageClaudeFileStamp: Equatable, Sendable, Codable {
         #else
         let modifiedTime = info.st_mtimespec
         #endif
+        #if os(Windows)
+        let fileID = windowsFileIdentity(at: url) ?? "\(info.st_dev):\(info.st_ino)"
+        #else
+        let fileID = "\(info.st_dev):\(info.st_ino)"
+        #endif
         return Self(
-            fileID: "\(info.st_dev):\(info.st_ino)",
+            fileID: fileID,
             size: Int64(info.st_size),
             modifiedSeconds: Int64(modifiedTime.tv_sec),
             modifiedNanoseconds: Int64(modifiedTime.tv_nsec))

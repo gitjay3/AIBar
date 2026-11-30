@@ -80,16 +80,24 @@ struct MuseLocalUsageCache: Codable {
         static func read(at url: URL) -> Self? {
             var info = stat()
             guard url.path.withCString({ fstatat(AT_FDCWD, $0, &info, AT_SYMLINK_NOFOLLOW) }) == 0 else { return nil }
+            #if os(Windows)
+            return Self.make(info, identityOverride: windowsFileIdentity(at: url))
+            #else
             return Self.make(info)
+            #endif
         }
 
         static func read(descriptor: Int32) -> Self? {
             var info = stat()
             guard fstat(descriptor, &info) == 0 else { return nil }
+            #if os(Windows)
+            return Self.make(info, identityOverride: windowsFileIdentity(descriptor: descriptor))
+            #else
             return Self.make(info)
+            #endif
         }
 
-        private static func make(_ info: stat) -> Self? {
+        private static func make(_ info: stat, identityOverride: String? = nil) -> Self? {
             guard info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG), info.st_size >= 0 else { return nil }
             #if os(Linux)
             let modified = info.st_mtim
@@ -99,7 +107,7 @@ struct MuseLocalUsageCache: Codable {
             let changed = info.st_ctimespec
             #endif
             return Self(
-                identity: "\(info.st_dev):\(info.st_ino)",
+                identity: identityOverride ?? "\(info.st_dev):\(info.st_ino)",
                 size: Int64(info.st_size),
                 modifiedSeconds: Int64(modified.tv_sec),
                 modifiedNanoseconds: Int64(modified.tv_nsec),

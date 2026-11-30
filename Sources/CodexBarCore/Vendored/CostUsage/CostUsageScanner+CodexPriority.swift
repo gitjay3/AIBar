@@ -556,8 +556,12 @@ extension CostUsageScanner {
     }
 
     static func codexPriorityDatabaseFileIdentity(at url: URL) -> UInt64? {
+        #if os(Windows)
+        windowsFileIdentityComponents(at: url)?.inode
+        #else
         (try? FileManager.default.attributesOfItem(atPath: url.path))?[.systemFileNumber]
             .flatMap { $0 as? UInt64 }
+        #endif
     }
 
     private enum CodexPriorityCursorAnchorValidation {

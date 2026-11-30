@@ -8,6 +8,8 @@ import Darwin
 import Glibc
 #elseif canImport(Musl)
 import Musl
+#elseif os(Windows)
+import ucrt
 #endif
 
 /// Reads Muse token usage from the durable session logs the CLI writes locally.
@@ -396,6 +398,37 @@ enum MuseLocalUsageReader {
             return discovery
         }
 
+        #if os(Windows)
+        func walk(_ directory: URL, depth: Int) throws {
+            let entries: [URL]
+            do {
+                entries = try fileManager.contentsOfDirectory(
+                    at: directory,
+                    includingPropertiesForKeys: [.isDirectoryKey],
+                    options: [.skipsHiddenFiles])
+            } catch {
+                discovery.isComplete = false
+                return
+            }
+            for url in entries {
+                try budget.check()
+                let nextDepth = depth + 1
+                if nextDepth == 5 {
+                    if url.lastPathComponent == "session.jsonl" {
+                        discovery.fileCount += 1
+                        try visit(url)
+                    }
+                    continue
+                }
+                let isDir = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+                if isDir {
+                    try walk(url, depth: nextDepth)
+                }
+            }
+        }
+        try walk(root, depth: 0)
+        return discovery
+        #else
         guard let enumerator = fileManager.enumerator(
             at: root,
             includingPropertiesForKeys: [.isDirectoryKey],
@@ -413,6 +446,7 @@ enum MuseLocalUsageReader {
             try visit(url)
         }
         return discovery
+        #endif
     }
 
     // MARK: - Parsing
@@ -435,8 +469,12 @@ enum MuseLocalUsageReader {
         try budget.chargeFile(size)
         let descriptor = url.path.withCString { open($0, O_RDONLY | O_NONBLOCK | O_NOFOLLOW) }
         guard descriptor >= 0 else { return ParsedLog(isComplete: false) }
+        #if os(Windows)
+        defer { _ = _close(descriptor) }
+        #else
         let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
         defer { try? handle.close() }
+        #endif
         guard MuseLocalUsageCache.FileStamp.read(descriptor: descriptor) == stamp else {
             return ParsedLog(isComplete: false)
         }
@@ -444,6 +482,9 @@ enum MuseLocalUsageReader {
         var line = Data()
         var oversized = false
         var consumed = 0
+        #if os(Windows)
+        var buffer = [UInt8](repeating: 0, count: 65536)
+        #endif
         func consumeLine() throws {
             defer { line.removeAll(keepingCapacity: true); oversized = false }
             guard !oversized else { parsed.isComplete = false; return }
@@ -461,12 +502,22 @@ enum MuseLocalUsageReader {
         while true {
             try budget.check()
             let chunk: Data
+            #if os(Windows)
+            let toRead = min(buffer.count, size - consumed + 1)
+            let bytesRead = buffer.withUnsafeMutableBytes { raw in
+                read(descriptor, raw.baseAddress, toRead)
+            }
+            if bytesRead < 0 { return ParsedLog(isComplete: false) }
+            if bytesRead == 0 { break }
+            chunk = Data(buffer[..<bytesRead])
+            #else
             do {
                 chunk = try handle.read(upToCount: min(65536, size - consumed + 1)) ?? Data()
             } catch {
                 return ParsedLog(isComplete: false)
             }
             if chunk.isEmpty { break }
+            #endif
             consumed += chunk.count
             guard consumed <= size else { return ParsedLog(isComplete: false) }
             for byte in chunk {

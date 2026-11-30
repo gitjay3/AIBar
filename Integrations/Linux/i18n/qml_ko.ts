@@ -23,6 +23,11 @@
         <translation>CodexBar CLI 실행 파일을 지정하세요.</translation>
     </message>
     <message>
+        <location filename="../DesktopController.cpp" line="112" />
+        <source>Invalid %1.</source>
+        <translation>%1 값이 올바르지 않습니다.</translation>
+    </message>
+    <message>
         <location filename="../DesktopController.cpp" line="117" />
         <source>Choose at least one provider (maximum 80).</source>
         <translation>공급자를 1개 이상 선택하세요(최대 80개).</translation>
@@ -220,11 +225,13 @@
     </message>
     <message>
         <location filename="../qml/QuickView.qml" line="187" />
+        <location filename="../qml/QuickView.qml" line="413" />
         <source>%1% used</source>
         <translation>%1% 사용됨</translation>
     </message>
     <message>
         <location filename="../qml/QuickView.qml" line="187" />
+        <location filename="../qml/QuickView.qml" line="413" />
         <source>%1% left</source>
         <translation>%1% 남음</translation>
     </message>
@@ -358,6 +365,11 @@
         <location filename="../qml/QuickView.qml" line="608" />
         <source>Quit</source>
         <translation>종료</translation>
+    </message>
+    <message>
+        <location filename="../qml/QuickView.qml" line="630" />
+        <source>OK</source>
+        <translation>확인</translation>
     </message>
 </context>
 <context>
@@ -815,6 +827,11 @@
         <location filename="../Shared/Usage.js" line="36" />
         <source>%1 hour</source>
         <translation>%1시간</translation>
+    </message>
+    <message>
+        <location filename="../Shared/Usage.js" line="38" />
+        <source>%1 min</source>
+        <translation>%1분</translation>
     </message>
     <message>
         <location filename="../Shared/Usage.js" line="74" />

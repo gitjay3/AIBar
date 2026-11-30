@@ -516,6 +516,8 @@ ApplicationWindow {
         Layout.preferredWidth: 200
         model: labels
         currentIndex: Math.max(0, values.indexOf(current))
+        // Replacing the model array during retranslation resets ComboBox.currentIndex to 0.
+        onModelChanged: currentIndex = Qt.binding(() => Math.max(0, values.indexOf(current)))
         onActivated: index => {
             picked(values[index]);
             currentIndex = Qt.binding(() => Math.max(0, values.indexOf(current)));

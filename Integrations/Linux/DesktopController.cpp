@@ -109,7 +109,7 @@ bool DesktopController::validate(QVariantMap &values) {
         const int min = QString(key) == "refreshSeconds" ? 60 : QString(key) == "notifyThreshold" ? 1 : 0;
         const int max = QString(key) == "refreshSeconds" ? 3600 : QString(key) == "notifyThreshold" ? 99
             : QString(key) == "barProviders" ? 80 : 999;
-        if (!ok || number < min || number > max) { m_configError = QString("Invalid %1.").arg(key); return false; }
+        if (!ok || number < min || number > max) { m_configError = tr("Invalid %1.").arg(key); return false; }
         values[key] = number;
     }
     const auto order = values.value("providerOrder").toStringList();
@@ -192,14 +192,21 @@ bool DesktopController::saveSettings(const QVariantMap &changes) {
     if (file.write(encoded) != encoded.size() || !file.commit()) {
         m_configError = tr("Cannot save application settings."); emit settingsChanged(); return false;
     }
+    const bool cliChanged = next.value("executable") != m_settings.value("executable");
     bool queryChanged = false;
     for (const auto &key : {"provider", "providerOrder", "source", "executable", "accountIndex", "allAccounts", "showIdentity", "showStatus", "showCosts"})
         queryChanged = queryChanged || next.value(key) != m_settings.value(key);
     m_settings = next; m_configError.clear();
     if (queryChanged) {
         ++m_generation;
-        if (m_usage.state() == QProcess::NotRunning) { m_usageBatch = false; m_pendingProviders.clear(); }
+        m_usage.disconnect(this); stop(m_usage);
+        m_usageBatch = false; m_pendingProviders.clear();
         m_entries.clear(); m_spending.clear(); m_updated = 0; m_costUpdated = 0;
+    }
+    if (cliChanged) {
+        m_catalog.disconnect(this); stop(m_catalog);
+        m_providers.clear();
+        loadProviders();
     }
     updateLabels();
     m_noticeState = m_engine.newObject();

@@ -138,6 +138,18 @@ int main(int argc, char **argv) {
 #else
     QQuickStyle::setStyle("Fusion");
 #endif
+    // Install the system locale translator before DesktopController loads settings so startup config errors translate.
+    QTranslator translator;
+    QString appliedLanguage;
+    auto installLanguage = [&](QString language) -> bool {
+        if (language == "system") language = QLocale::system().name().section('_', 0, 0);
+        if (language == appliedLanguage) return false;
+        appliedLanguage = language;
+        QCoreApplication::removeTranslator(&translator);
+        if (language != "en" && translator.load(":/i18n/qml_" + language)) QCoreApplication::installTranslator(&translator);
+        return true;
+    };
+    installLanguage("system");
     DesktopController controller(cli);
     if (!controller.listen(socketPath)) { std::fputs("Cannot start local IPC\n", stderr); return 1; }
     QPalette systemPalette = app.palette();
@@ -176,21 +188,13 @@ int main(int argc, char **argv) {
     themeTimer.start(10000); updateTheme();
     QQmlApplicationEngine engine;
     // Language: "system" follows the Windows/desktop locale; English is the source language.
-    QTranslator translator;
-    QString appliedLanguage;
     auto applyLanguage = [&] {
-        auto language = controller.settings().value("language").toString();
-        if (language == "system") language = QLocale::system().name().section('_', 0, 0);
-        if (language == appliedLanguage) return;
-        const bool initial = appliedLanguage.isEmpty();
-        appliedLanguage = language;
-        QCoreApplication::removeTranslator(&translator);
-        if (language != "en" && translator.load(":/i18n/qml_" + language)) QCoreApplication::installTranslator(&translator);
+        if (!installLanguage(controller.settings().value("language").toString())) return;
         engine.retranslate();
         // Usage rows are labeled in the controller's JS engine; rebuild them in the new language.
-        if (!initial) controller.refresh();
+        controller.refresh();
     };
-    applyLanguage();
+    installLanguage(controller.settings().value("language").toString());
     QObject::connect(&controller, &DesktopController::settingsChanged, &app, applyLanguage);
     engine.addImageProvider("provider-icon", new ProviderIconProvider);
     QObject::connect(&engine, &QQmlApplicationEngine::quit, &app, &QCoreApplication::quit);
@@ -224,8 +228,12 @@ int main(int argc, char **argv) {
     if (!dropdown) return 1;
     dropdown->setFlags(Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
     // Rounded corners like system flyouts (Windows 11 build 22000+; ignored on Windows 10).
-    const DWM_WINDOW_CORNER_PREFERENCE corners = DWMWCP_ROUND;
-    DwmSetWindowAttribute(reinterpret_cast<HWND>(dropdown->winId()), DWMWA_WINDOW_CORNER_PREFERENCE, &corners, sizeof corners);
+    // Re-applied when shown because setFlags() in Pin compact recreates the native HWND.
+    auto applyRoundedCorners = [dropdown] {
+        const DWM_WINDOW_CORNER_PREFERENCE corners = DWMWCP_ROUND;
+        DwmSetWindowAttribute(reinterpret_cast<HWND>(dropdown->winId()), DWMWA_WINDOW_CORNER_PREFERENCE, &corners, sizeof corners);
+    };
+    applyRoundedCorners();
     QElapsedTimer sinceAutoHide;
     auto placeDropdown = [&tray, dropdown] {
         auto anchor = tray.geometry();
@@ -242,6 +250,13 @@ int main(int argc, char **argv) {
                                                                  : bounds.top() + margin;
         dropdown->setFramePosition({x, y});
     };
+    QObject::connect(dropdown, &QWindow::visibleChanged, dropdown, [dropdown, applyRoundedCorners](bool visible) {
+        if (visible && !dropdown->property("pinned").toBool()) applyRoundedCorners();
+    });
+    QObject::connect(&controller, &DesktopController::windowRequested, dropdown, [dropdown, placeDropdown](const QString &page) {
+        if (page == "quick-view" && !dropdown->property("pinned").toBool())
+            QTimer::singleShot(0, dropdown, placeDropdown);
+    });
     QObject::connect(dropdown, &QWindow::activeChanged, dropdown, [dropdown, &sinceAutoHide] {
         if (!dropdown->isActive() && dropdown->isVisible() && !dropdown->property("pinned").toBool()) {
             dropdown->hide();

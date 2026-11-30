@@ -410,8 +410,8 @@ ApplicationWindow {
                                     }
                                     Label {
                                         text: modelData.windows.length ?
-                                            Usage.quotaValue(modelData.windows[0].remaining, desktop.settings.quotaDisplay) + "% " +
-                                            (desktop.settings.quotaDisplay === "used" ? "used" : "left") : "—"
+                                            (desktop.settings.quotaDisplay === "used" ? qsTr("%1% used") : qsTr("%1% left"))
+                                                .arg(Usage.quotaValue(modelData.windows[0].remaining, desktop.settings.quotaDisplay)) : "—"
                                         color: window.secondaryText; font.pixelSize: 12
                                     }
                                 }
@@ -625,7 +625,10 @@ ApplicationWindow {
         anchors.centerIn: parent
         modal: true
         title: qsTr("About CodexBar")
-        standardButtons: Dialog.Ok
+        // Explicit button so its label follows the app language (Qt's own translations aren't shipped).
+        footer: DialogButtonBox {
+            Button { text: qsTr("OK"); DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole }
+        }
         Label { text: "CodexBar " + Qt.application.version; padding: 14 }
     }
     component ActionRow: Button {

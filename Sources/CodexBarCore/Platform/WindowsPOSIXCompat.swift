@@ -149,13 +149,14 @@ public let SIGQUIT: Int32 = 3
 public let SIGPIPE: Int32 = 13
 
 /// `realpath(3)` via the CRT's `_fullpath`; callers already fall back to Foundation when this fails.
+/// Like POSIX, a nil `resolved` returns a `malloc`ed buffer the caller releases with `free`.
 @discardableResult
 public func realpath(
     _ path: UnsafePointer<CChar>,
     _ resolved: UnsafeMutablePointer<CChar>?) -> UnsafeMutablePointer<CChar>?
 {
-    guard let resolved else { return nil }
     guard GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES else { return nil }
+    guard let resolved else { return _fullpath(nil, path, 0) }
     return _fullpath(resolved, path, Int(PATH_MAX))
 }
 

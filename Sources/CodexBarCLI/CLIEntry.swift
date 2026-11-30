@@ -28,6 +28,9 @@ enum CodexBarCLI {
             #endif
         }
         self.configureLinuxTimeZoneIfNeeded()
+        #if os(Windows)
+        WindowsChildProcessJob.containDescendants()
+        #endif
 
         let rawArgv = Array(CommandLine.arguments.dropFirst())
         let argv = Self.effectiveArgv(rawArgv)

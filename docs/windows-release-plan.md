@@ -25,6 +25,21 @@
 > - **CLI 디버그 정보 생략:** release 빌드에 `-debug-info-format none`을 쓴다. 로컬 측정(각 1회)에서 345초 → 327초, `codexbar.exe`는 strip 후 32 MB → 18.6 MB였고 `llvm-strip` 단계가 없어졌다. SwiftFormat과 compnerd의 Windows 릴리스 워크플로가 같은 플래그를 쓴다. [SwiftFormat windows_release.yml](https://github.com/nicklockwood/SwiftFormat/blob/main/.github/workflows/windows_release.yml) · [compnerd/tcrun release.yml](https://github.com/compnerd/tcrun/blob/main/.github/workflows/release.yml)
 > - **기본 브랜치를 `windows-port`로 변경:** `workflow_dispatch`는 기본 브랜치에 파일이 있어야 동작한다. 함께 활성화된 업스트림 `CI`·`Release`·`Monitor Upstream Changes`는 저장소 설정에서 비활성화했다.
 > - 제외: NoAsserts 툴체인(swift.org의 Windows용 배포 없음), Swift 컴파일 캐시(SE-0547, SwiftPM 미지원), 더 큰 러너(유료), Defender·Dev Drive(표준 러너에서 효과 없음).
+>
+> 실측(2026-11-30, `windows-2025`):
+>
+> | 실행 | 종류 | Swift 설치 | Qt 설치 | 빌드 | 전체 |
+> | --- | --- | --- | --- | --- | --- |
+> | [46402186292](https://github.com/gitjay3/AIBar/actions/runs/46402186292) | 태그, 최적화 전 | 1분 27초 | 1분 52초 | 15분 56초 | 약 20분 |
+> | [46408036782](https://github.com/gitjay3/AIBar/actions/runs/46408036782) | 브랜치, 캐시 없음 | 1분 40초 | 1분 41초 | 14분 39초 | 18분 32초 |
+> | [46411067708](https://github.com/gitjay3/AIBar/actions/runs/46411067708) | 태그, 빌드 재사용 | — | — | — | 57초 |
+> | [46418853901](https://github.com/gitjay3/AIBar/actions/runs/46418853901) | 브랜치, Swift·Qt 캐시 적중 | 1분 45초 | 1분 11초 | 21분 20초 | 24분 51초 |
+>
+> - 코드가 사실상 같은데 빌드가 14분 39초와 21분 20초로 갈렸다. 무료 러너마다 CPU 성능이 달라, 브랜치 빌드는 15~25분으로 잡는다. 태그 실행은 컴파일하지 않으므로 영향이 없다.
+> - Swift 툴체인 캐시(약 2 GB)는 적중해도 설치 시간이 줄지 않았다. 시간이 다운로드가 아니라 설치 자체에 든다. Qt 캐시는 30초를 줄였다.
+> - 추가로 검토하고 쓰지 않은 방법: WMO 끄기(약 20% 단축 사례가 있지만 Swift 6.4 기본 빌드 시스템과 충돌해 되돌린 프로젝트가 있다), `.build` 캐시(체크아웃이 파일 수정 시간을 바꿔 모듈을 다시 컴파일한다), `windows-11-arm`(사양이 같고 기본 디스크가 느리다), 자체 호스팅 러너(GitHub가 공개 저장소에는 거의 쓰지 말라고 한다). [Secure use](https://docs.github.com/en/actions/reference/security/secure-use) · [GitHub 호스팅 러너](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)
+>
+> 보안 점검은 [windows-release-security.md](windows-release-security.md).
 
 | 항목 | 결정 |
 | --- | --- |

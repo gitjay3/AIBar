@@ -2,7 +2,7 @@
 #
 #   powershell -ExecutionPolicy Bypass -File Scripts\windows\package-desktop.ps1 [-QtDir <Qt>\6.12.1\msvc2022_64]
 #
-# Output: .build\windows-dist\CodexBar\ with CodexBarTray.exe (tray app), codexbar.exe (CLI), Qt and Swift runtime DLLs.
+# Output: .build\windows-dist\AIBar\ with AIBar.exe (tray app), codexbar.exe (CLI), Qt and Swift runtime DLLs.
 # The app launches `codexbar` by name; Windows resolves it from the app's own folder first.
 param(
     [string] $QtDir = (Join-Path $env:USERPROFILE "Qt\6.12.1\msvc2022_64")
@@ -28,14 +28,14 @@ $pro = Join-Path $root "Integrations\Linux\codexbar-linux.pro"
 cmd /c "call `"$vcvars`" >nul && cd /d `"$buildDir`" && `"$QtDir\bin\qmake.exe`" `"$pro`" CONFIG+=release && nmake /nologo"
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
-$dist = Join-Path $root ".build\windows-dist\CodexBar"
+$dist = Join-Path $root ".build\windows-dist\AIBar"
 # Empty the folder rather than deleting it: it may be open or mapped into Windows Sandbox (sandbox-qa).
 New-Item -ItemType Directory -Force $dist | Out-Null
 Get-ChildItem $dist -Force | Remove-Item -Recurse -Force
-Copy-Item (Join-Path $buildDir "release\CodexBarTray.exe") $dist
+Copy-Item (Join-Path $buildDir "release\AIBar.exe") $dist
 # The app needs no QML debugging, generic input plugins or the software OpenGL fallback (Qt Quick uses Direct3D 11,
 # which falls back to WARP without a GPU).
-& "$QtDir\bin\windeployqt.exe" --release --no-translations --no-opengl-sw --skip-plugin-types qmltooling,generic --qmldir (Join-Path $root "Integrations\Linux\qml") (Join-Path $dist "CodexBarTray.exe")
+& "$QtDir\bin\windeployqt.exe" --release --no-translations --no-opengl-sw --skip-plugin-types qmltooling,generic --qmldir (Join-Path $root "Integrations\Linux\qml") (Join-Path $dist "AIBar.exe")
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 # FluentWinUI3 falls back to Basic and Fusion for some controls; drop the unused style backends windeployqt adds.
 foreach ($style in "Imagine", "Material", "Universal") {
@@ -44,8 +44,22 @@ foreach ($style in "Imagine", "Material", "Universal") {
         (Join-Path $dist "Qt6QuickControls2${style}StyleImpl.dll"),
         (Join-Path $dist "qml\QtQuick\Controls\$style")
 }
+# Drop IDE-only QML type metadata and empty QML module stubs windeployqt leaves behind.
+Get-ChildItem (Join-Path $dist "qml") -Recurse -File -Filter "*.qmltypes" -ErrorAction SilentlyContinue | Remove-Item -Force
+Get-ChildItem (Join-Path $dist "qml") -Recurse -Directory -ErrorAction SilentlyContinue |
+    Sort-Object { $_.FullName.Length } -Descending |
+    Where-Object { -not (Get-ChildItem $_.FullName -Force) } |
+    Remove-Item -Force
 
-Copy-Item (Join-Path $cliBin "CodexBarCLI.exe") (Join-Path $dist "codexbar.exe")
+$stagedCli = Join-Path $dist "codexbar.exe"
+Copy-Item (Join-Path $cliBin "CodexBarCLI.exe") $stagedCli
+# Swift for Windows emits DWARF debug sections into release binaries (~80+ MB); strip debug info from the staged CLI.
+$llvmStrip = Get-ChildItem "$env:LOCALAPPDATA\Programs\Swift\Toolchains\*\usr\bin\llvm-strip.exe" -ErrorAction SilentlyContinue |
+    Sort-Object FullName -Descending | Select-Object -First 1
+if ($llvmStrip) {
+    & $llvmStrip.FullName --strip-debug $stagedCli
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
+}
 if ($env:CODEXBAR_DESKTOP_VERSION) {
     Set-Content -Path (Join-Path $dist "VERSION") -Value $env:CODEXBAR_DESKTOP_VERSION -Encoding ascii -NoNewline
 }
@@ -56,6 +70,10 @@ $swiftRuntime = Get-ChildItem "$env:LOCALAPPDATA\Programs\Swift\Runtimes\*\usr\b
     Select-Object -First 1
 if (-not $swiftRuntime) { throw "Swift runtime DLLs not found under %LOCALAPPDATA%\Programs\Swift\Runtimes." }
 Copy-Item (Join-Path $swiftRuntime.FullName "*.dll") $dist
+# Drop unreferenced debug/specialized runtime DLLs not imported by the CLI or Qt tray app.
+foreach ($unusedDll in "swiftSwiftOnoneSupport.dll", "swiftRemoteMirror.dll", "swift_Differentiation.dll", "swiftDistributed.dll", "swiftRegexBuilder.dll", "vccorlib140.dll", "concrt140.dll") {
+    Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $dist $unusedDll)
+}
 
 $size = "{0:N0} MB" -f ((Get-ChildItem $dist -Recurse | Measure-Object Length -Sum).Sum / 1MB)
 Write-Host "Staged $dist ($size)"

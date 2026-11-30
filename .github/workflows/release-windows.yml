@@ -47,8 +47,6 @@ jobs:
     permissions:
       contents: read
       actions: read # Find and download the package an earlier run built for this commit.
-      id-token: write # Build provenance attestation.
-      attestations: write
     outputs:
       tag: ${{ steps.resolve.outputs.tag }}
       version: ${{ steps.resolve.outputs.version }}
@@ -104,7 +102,8 @@ jobs:
           sha=$(git rev-parse HEAD)
           dist=.build/windows-dist/AIBar
           for id in $(gh run list --workflow release-windows.yml --commit "$sha" --status success --limit 20 \
-              --json databaseId --jq '.[].databaseId'); do
+              --json databaseId,event \
+              --jq '.[] | select(.event == "push" or .event == "workflow_dispatch") | .databaseId'); do
             rm -rf "$dist"
             if gh run download "$id" --name staged-windows-x64 --dir "$dist"; then
               echo "run_id=$id" >> "$GITHUB_OUTPUT"
@@ -122,7 +121,20 @@ jobs:
         with:
           swift-version: swift-${{ env.SWIFT_VERSION }}-release
           swift-build: ${{ env.SWIFT_VERSION }}-RELEASE
-          cache: true
+      - name: Verify Swift installer signature
+        if: steps.reuse.outputs.run_id == ''
+        shell: powershell
+        run: |
+          $installer = Join-Path $env:TEMP "installer.exe"
+          if (-not (Test-Path $installer -PathType Leaf)) {
+            throw "Swift installer not found at $installer"
+          }
+          $sig = Get-AuthenticodeSignature -FilePath $installer
+          $subject = if ($sig.SignerCertificate) { $sig.SignerCertificate.Subject } else { '' }
+          if ($sig.Status -ne 'Valid' -or $subject -notmatch '(^|,\s*)O="?Apple Inc\."?($|,)') {
+            throw "Swift installer signature check failed: Status=$($sig.Status), Subject=$subject"
+          }
+          Write-Host "Verified Swift installer signature: $subject"
       - name: Install Qt ${{ env.QT_VERSION }}
         if: steps.reuse.outputs.run_id == ''
         uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
@@ -183,11 +195,6 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $stamped = Get-Content ".build\windows-dist\AIBar\VERSION" -Raw
           if ($stamped -ne $env:VERSION) { throw "VERSION is '$stamped', expected '$env:VERSION'" }
-      - name: Attest build provenance
-        if: steps.resolve.outputs.dry_run == 'false'
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-path: .build/windows-dist/AIBar-${{ env.VERSION }}-windows-x64.zip
       - if: steps.resolve.outputs.dry_run == 'false'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -202,6 +209,8 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write # Creates the draft release and uploads its asset.
+      id-token: write # Build provenance attestation.
+      attestations: write
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -214,6 +223,10 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: payload-windows-x64
+      - name: Attest build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: AIBar-${{ env.VERSION }}-windows-x64.zip
       - name: Create draft release
         run: |
           set -euo pipefail

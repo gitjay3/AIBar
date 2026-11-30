@@ -545,10 +545,6 @@ extension UsageMenuCardView.Model {
         ]
     }
 
-    private static func costString(_ value: Double, currencyCode: String) -> String {
-        UsageFormatter.currencyString(value, currencyCode: currencyCode)
-    }
-
     private static func costValueStyle(currencyCode: String) -> InlineUsageDashboardModel.ValueStyle {
         if currencyCode == "USD" {
             return .currencyUSD

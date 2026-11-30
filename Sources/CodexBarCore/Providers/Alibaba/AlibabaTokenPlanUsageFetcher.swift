@@ -1047,10 +1047,6 @@ public struct AlibabaTokenPlanUsageFetcher: Sendable {
         OneConsoleJSON.firstValue(forKeys: keys, in: dict, transform: OneConsoleJSON.date)
     }
 
-    private static func anyBool(for keys: [String], in dict: [String: Any]) -> Bool? {
-        OneConsoleJSON.firstValue(forKeys: keys, in: dict, transform: self.parseBool)
-    }
-
     private static func parseDouble(_ raw: Any?) -> Double? {
         if let value = raw as? Double {
             return value

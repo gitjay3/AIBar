@@ -86,7 +86,6 @@ public func geteuid() -> uid_t { 0 }
 @discardableResult
 public func fchmod(_: Int32, _: mode_t) -> Int32 { 0 }
 
-public let LOCK_SH: Int32 = 1
 public let LOCK_EX: Int32 = 2
 public let LOCK_NB: Int32 = 4
 public let LOCK_UN: Int32 = 8

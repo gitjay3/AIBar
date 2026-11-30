@@ -111,10 +111,6 @@ public struct OpenCodexUsageEntry: Sendable, Equatable {
         return self.usage?.resolvedTotalCount ?? .init()
     }
 
-    public var displayAccountLabel: String {
-        self.accountLogLabel ?? "main"
-    }
-
     static func normalizedAccountLogLabel(_ value: String?) -> String? {
         guard let value else { return nil }
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)

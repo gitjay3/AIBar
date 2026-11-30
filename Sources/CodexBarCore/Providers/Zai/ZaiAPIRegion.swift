@@ -66,7 +66,6 @@ public enum ZaiAPIRegion: String, CaseIterable, Sendable {
 public enum ZaiEndpointRouter {
     private static let quotaPath = "api/monitor/usage/quota/limit"
     private static let modelUsagePath = "api/monitor/usage/model-usage"
-    public static let balancePath = "api/biz/account/query-customer-account-report"
 
     public static func resolveQuotaURL(
         region: ZaiAPIRegion,

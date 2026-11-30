@@ -27,20 +27,6 @@ public enum CodexModelsMetric: String, CaseIterable, Codable, Identifiable, Send
     }
 }
 
-public enum CodexModelsGranularity: String, CaseIterable, Codable, Identifiable, Sendable {
-    case daily
-    case weekly
-    case monthly
-
-    public var id: Self {
-        self
-    }
-
-    public var title: String {
-        self.rawValue.capitalized
-    }
-}
-
 public enum CodexModelsComparison: Codable, Equatable, Sendable {
     case unavailable
     case new
@@ -55,16 +41,6 @@ public enum CodexModelsComparison: Codable, Equatable, Sendable {
         if current == 0 { return .ended }
         let value = (current - previous) / previous
         return value == 0 ? .unchanged : .percent(value)
-    }
-
-    public var sortableValue: Double {
-        switch self {
-        case .unavailable: -.infinity
-        case .new: .infinity
-        case .ended: -1
-        case .unchanged: 0
-        case let .percent(value): value
-        }
     }
 }
 
@@ -208,10 +184,6 @@ public struct CodexModelsDailyBucket: Codable, Equatable, Identifiable, Sendable
         try container.encode(self.sessionIDs, forKey: .sessionIDs)
         try container.encode(self.sessionReferenceIDs, forKey: .sessionReferenceIDs)
         try container.encode(self.cost, forKey: .cost)
-    }
-
-    public var effectiveInterval: DateInterval {
-        self.interval ?? DateInterval(start: self.day, duration: 24 * 60 * 60)
     }
 }
 

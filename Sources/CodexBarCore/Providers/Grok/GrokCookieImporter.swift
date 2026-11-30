@@ -107,10 +107,6 @@ public enum GrokCookieImporter {
         }
     }
 
-    static func invalidateImportSessionCache() {
-        self.importSessionCache.invalidate()
-    }
-
     private static func emit(_ message: String, logger: ((String) -> Void)?) {
         logger?("[grok-cookie] \(message)")
         self.log.debug("\(message)")

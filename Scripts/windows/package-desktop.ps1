@@ -1,12 +1,13 @@
 # Builds the Qt desktop app (Integrations/Linux) and the CLI for Windows and stages a portable folder.
 #
 #   powershell -ExecutionPolicy Bypass -File Scripts\windows\package-desktop.ps1 [-QtDir <Qt>\6.12.1\msvc2022_64]
-#       [-Version 0.85.1.1] [-Archive] [-SkipBuild]
+#       [-Version 0.85.1.1] [-Archive] [-Installer] [-SkipBuild]
 #
 # Output: .build\windows-dist\AIBar\ with AIBar.exe (tray app), codexbar.exe (CLI), Qt and Swift runtime DLLs,
-# LICENSE, THIRD-PARTY-NOTICES.txt and VERSION. -Archive also writes .build\windows-dist\AIBar-<Version>-windows-x64.zip.
-# -SkipBuild reuses an already staged folder and only stamps VERSION (and archives): both executables read VERSION
-# beside them at runtime, so a release can reuse a folder built before its tag.
+# LICENSE, THIRD-PARTY-NOTICES.txt and VERSION. -Archive also writes .build\windows-dist\AIBar-<Version>-windows-x64.zip,
+# and -Installer builds .build\windows-dist\AIBar-<Version>-windows-x64-setup.exe with Inno Setup 6.
+# -SkipBuild reuses an already staged folder and only stamps VERSION (and archives/installer): both executables read
+# VERSION beside them at runtime, so a release can reuse a folder built before its tag.
 # The app launches `codexbar` by name; Windows resolves it from the app's own folder first.
 param(
     [string] $QtDir = (Join-Path $env:USERPROFILE "Qt\6.12.1\msvc2022_64"),
@@ -14,6 +15,7 @@ param(
     # (docs/windows-release-plan.md).
     [string] $Version,
     [switch] $Archive,
+    [switch] $Installer,
     [switch] $SkipBuild
 )
 $ErrorActionPreference = "Stop"
@@ -106,4 +108,26 @@ if ($Archive) {
     & "$env:SystemRoot\System32\tar.exe" -a -c -f $zip -C $distRoot (Split-Path -Leaf $dist)
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
     Write-Host "Archived $zip (SHA-256 $((Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()))"
+}
+
+if ($Installer) {
+    $distRoot = Split-Path $dist -Parent
+    $isccCmd = Get-Command iscc.exe -ErrorAction SilentlyContinue
+    $iscc = if ($isccCmd) {
+        $isccCmd.Source
+    } else {
+        @(
+            "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+            "$env:ProgramFiles\Inno Setup 6\ISCC.exe",
+            "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
+        ) | Where-Object { Test-Path $_ -PathType Leaf } | Select-Object -First 1
+    }
+    if (-not $iscc) { throw "Inno Setup 6 (ISCC.exe) not found on PATH or standard install directories." }
+    $setup = Join-Path $distRoot "AIBar-$Version-windows-x64-setup.exe"
+    Remove-Item -Force -ErrorAction SilentlyContinue $setup
+    & $iscc /Q "/DMyAppVersion=$Version" "/DSourceDir=$dist" "/DOutputDir=$distRoot" "/DRepoRoot=$root" (Join-Path $PSScriptRoot "installer.iss")
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
+    if (-not (Test-Path $setup -PathType Leaf)) { throw "Expected installer not created: $setup" }
+    $setupSize = "{0:N1} MB" -f ((Get-Item $setup).Length / 1MB)
+    Write-Host "Built installer $setup ($setupSize, SHA-256 $((Get-FileHash -Algorithm SHA256 $setup).Hash.ToLowerInvariant()))"
 }

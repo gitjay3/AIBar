@@ -28,11 +28,11 @@ powershell -ExecutionPolicy Bypass -File Scripts\windows\build.ps1 [-Configurati
 # CLI + tray app, staged as a portable folder: .build\windows-dist\AIBar\
 powershell -ExecutionPolicy Bypass -File Scripts\windows\package-desktop.ps1 [-QtDir <Qt>\6.12.1\msvc2022_64]
 
-# Same, plus .build\windows-dist\AIBar-<version>-windows-x64.zip
-powershell -ExecutionPolicy Bypass -File Scripts\windows\package-desktop.ps1 -Version 0.85.1.1 -Archive
+# Same, plus .build\windows-dist\AIBar-<version>-windows-x64.zip and -setup.exe (requires Inno Setup 6)
+powershell -ExecutionPolicy Bypass -File Scripts\windows\package-desktop.ps1 -Version 0.85.1.3 -Archive -Installer
 
-# Restamp VERSION in the already staged folder and archive it, without building
-powershell -ExecutionPolicy Bypass -File Scripts\windows\package-desktop.ps1 -SkipBuild -Version 0.85.1.2 -Archive
+# Restamp VERSION in the already staged folder and build the ZIP and installer without rebuilding
+powershell -ExecutionPolicy Bypass -File Scripts\windows\package-desktop.ps1 -SkipBuild -Version 0.85.1.3 -Archive -Installer
 ```
 
 `-Version` defaults to `MARKETING_VERSION` from `version.env` and is written to `VERSION`; `AIBar.exe` and
@@ -60,12 +60,13 @@ the same app version, and restarts at 1 when `MARKETING_VERSION` changes. The pr
 
 1. Push `windows-port` and wait for its **Release Windows (build only)** run to pass (~20 minutes; the Swift CLI build
    dominates). **Actions → Release Windows → Run workflow** builds any branch on demand.
-2. `git tag windows-v0.85.1.1 && git push origin windows-v0.85.1.1`. The tag run checks the tag against `version.env`,
-   downloads the package that successful run built for the same commit, stamps `VERSION`, archives and attests the ZIP,
-   and creates a **draft** release in about two minutes. Without such a run it builds the commit itself.
+2. `git tag windows-v0.85.1.3 && git push origin windows-v0.85.1.3`. The tag run checks the tag against `version.env`,
+   downloads the package that successful run built for the same commit, stamps `VERSION`, builds the Inno Setup
+   installer (`AIBar-<version>-windows-x64-setup.exe`) and portable ZIP, attests both files, and creates a **draft**
+   release in about two minutes. Without such a run it builds the commit itself.
    GitHub shows each asset's SHA-256 next to it, so there is no separate checksum file.
-3. Download the draft's ZIP, check it in Windows Sandbox, then publish the draft. Never reuse a tag; to fix a release,
-   tag the next `N`.
+3. Download the draft's installer/ZIP, check them in Windows Sandbox, then publish the draft. Never reuse a tag; to fix
+   a release, tag the next `N`.
 
 The repository's default branch is `windows-port`, so the dispatch button exists; the upstream `CI`, `Release` and
 `Monitor Upstream Changes` workflows are disabled in the repository settings (`gh workflow enable` restores them).

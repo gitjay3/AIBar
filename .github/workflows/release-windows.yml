@@ -186,12 +186,42 @@ jobs:
           if-no-files-found: error
           retention-days: 30
           path: .build/windows-dist/AIBar
-      - name: Stamp the version and archive
+      - name: Verify installer script
+        if: steps.resolve.outputs.dry_run == 'true'
+        shell: powershell
+        run: |
+          & Scripts\windows\package-desktop.ps1 -SkipBuild -Version $env:VERSION -Installer
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $setup = ".build\windows-dist\AIBar-$($env:VERSION)-windows-x64-setup.exe"
+          $installDir = Join-Path $env:LOCALAPPDATA "Programs\AIBar"
+          $runKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
+          $proc = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/TASKS="autostart"' -Wait -PassThru
+          if ($proc.ExitCode -ne 0) { throw "Installer exited with $($proc.ExitCode)" }
+          foreach ($file in "AIBar.exe", "codexbar.exe", "unins000.exe", "VERSION") {
+            if (-not (Test-Path (Join-Path $installDir $file) -PathType Leaf)) { throw "Installed file missing: $file" }
+          }
+          $shortcut = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\AIBar.lnk"
+          if (-not (Test-Path $shortcut -PathType Leaf)) { throw "Start Menu shortcut missing: $shortcut" }
+          if (-not (Get-ItemProperty -Path $runKey -Name "AIBar" -ErrorAction SilentlyContinue)) { throw "Autostart registry value missing after install" }
+          $savedPath = $env:PATH
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          & (Join-Path $installDir "codexbar.exe") --version
+          $cliCode = $LASTEXITCODE
+          $env:PATH = $savedPath
+          if ($cliCode) { throw "Installed codexbar.exe --version failed ($cliCode)" }
+          $unins = Start-Process -FilePath (Join-Path $installDir "unins000.exe") -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait -PassThru
+          if ($unins.ExitCode -ne 0) { throw "Uninstaller exited with $($unins.ExitCode)" }
+          # Uninstaller spawns a temporary copy in %TEMP% to delete files and run post-uninstall cleanup; wait for it.
+          for ($i = 0; $i -lt 50 -and ((Test-Path (Join-Path $installDir "AIBar.exe")) -or (Get-ItemProperty -Path $runKey -Name "AIBar" -ErrorAction SilentlyContinue)); $i++) { Start-Sleep -Milliseconds 200 }
+          if (Test-Path (Join-Path $installDir "AIBar.exe")) { throw "AIBar.exe still exists after uninstall" }
+          if (Get-ItemProperty -Path $runKey -Name "AIBar" -ErrorAction SilentlyContinue) { throw "Autostart registry value still exists after uninstall" }
+          Write-Host "Verified silent install, Start Menu shortcut, autostart key, CLI launch, and clean uninstall"
+      - name: Stamp the version and package
         if: steps.resolve.outputs.dry_run == 'false'
         shell: powershell
         run: |
           # Both executables read VERSION beside them, so the reused package needs only the release version stamped.
-          & Scripts\windows\package-desktop.ps1 -SkipBuild -Version $env:VERSION -Archive
+          & Scripts\windows\package-desktop.ps1 -SkipBuild -Version $env:VERSION -Archive -Installer
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $stamped = Get-Content ".build\windows-dist\AIBar\VERSION" -Raw
           if ($stamped -ne $env:VERSION) { throw "VERSION is '$stamped', expected '$env:VERSION'" }
@@ -200,15 +230,17 @@ jobs:
         with:
           name: payload-windows-x64
           if-no-files-found: error
-          retention-days: 7 # Only hands the ZIP to the release job; the release keeps the asset.
-          path: .build/windows-dist/AIBar-${{ env.VERSION }}-windows-x64.zip
+          retention-days: 7 # Only hands the installer and ZIP to the release job; the release keeps the assets.
+          path: |
+            .build/windows-dist/AIBar-${{ env.VERSION }}-windows-x64-setup.exe
+            .build/windows-dist/AIBar-${{ env.VERSION }}-windows-x64.zip
 
   release:
     needs: build
     if: needs.build.outputs.dry_run == 'false'
     runs-on: ubuntu-24.04
     permissions:
-      contents: write # Creates the draft release and uploads its asset.
+      contents: write # Creates the draft release and uploads its assets.
       id-token: write # Build provenance attestation.
       attestations: write
     env:
@@ -226,7 +258,9 @@ jobs:
       - name: Attest build provenance
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-path: AIBar-${{ env.VERSION }}-windows-x64.zip
+          subject-path: |
+            AIBar-${{ env.VERSION }}-windows-x64-setup.exe
+            AIBar-${{ env.VERSION }}-windows-x64.zip
       - name: Create draft release
         run: |
           set -euo pipefail
@@ -234,17 +268,51 @@ jobs:
             echo "A release for $TAG already exists. Delete the draft, or tag the next Windows revision." >&2
             exit 1
           fi
+          setup="AIBar-$VERSION-windows-x64-setup.exe"
           zip="AIBar-$VERSION-windows-x64.zip"
+          marketing="${VERSION%.*}"
           cat > notes.md <<EOF
-          Portable x64 build. Extract \`$zip\` into your user folder (for example \`%LOCALAPPDATA%\\Programs\`) and run
-          \`AIBar\\AIBar.exe\`; \`codexbar.exe\` beside it is the CLI.
+          Windows x64 release based on [CodexBar](https://github.com/steipete/CodexBar) \`$marketing\`.
 
-          This build is not code-signed yet, so SmartScreen may warn on first run (**More info → Run anyway**).
-          Check the file first: compare \`(Get-FileHash .\\$zip).Hash\` with the SHA-256 shown next to the asset, or run
-          \`gh attestation verify .\\$zip --repo $GH_REPO\`.
-          Built and tested by [run $BUILT_BY]($GITHUB_SERVER_URL/$GH_REPO/actions/runs/$BUILT_BY).
+          <br>
 
-          아직 코드 서명이 없어 첫 실행 때 SmartScreen 경고가 뜰 수 있습니다. 파일 옆 SHA-256 값을 확인한 뒤 **추가 정보 → 실행**을 누르세요.
+          ### Included
+          - System tray app (\`AIBar.exe\`) with Quick View, Settings, and English/Korean UI
+          - Native Windows CLI (\`codexbar.exe\`)
+          - Login autostart, tray notifications, and Windows Terminal login
+          - Per-user installer (\`$setup\`) and portable ZIP (\`$zip\`) for Windows 10 (1903+) / Windows 11 x64
+
+          <br>
+
+          ### Install
+          - **Installer (recommended):** Download and run \`$setup\`.
+          - **Portable:** Extract \`$zip\` and run \`AIBar\\AIBar.exe\`.
+
+          If Windows SmartScreen warns on first run, click **More info** then **Run anyway**.
+
+          <br>
+
+          ---
+
+          <br>
+
+          [CodexBar](https://github.com/steipete/CodexBar) \`$marketing\` 기반 Windows x64 릴리스입니다.
+
+          <br>
+
+          ### 포함 내용
+          - 시스템 트레이 앱 (\`AIBar.exe\`, Quick View, 설정, 한/영 UI)
+          - 네이티브 Windows CLI (\`codexbar.exe\`)
+          - 로그인 시 자동 시작, 트레이 알림, Windows Terminal 로그인 연동
+          - Windows 10(1903+) / Windows 11 x64용 설치 파일(\`$setup\`) 및 포터블 ZIP(\`$zip\`)
+
+          <br>
+
+          ### 설치 방법
+          - **설치 파일 (권장):** \`$setup\`을 받아 실행합니다.
+          - **포터블:** \`$zip\`의 압축을 풀고 \`AIBar\\AIBar.exe\`를 실행합니다.
+
+          처음 실행할 때 SmartScreen 경고가 뜨면 **추가 정보** 후 **실행**을 누르세요.
           EOF
-          gh release create "$TAG" "$zip" --draft --verify-tag --title "$TITLE" --notes-file notes.md
+          gh release create "$TAG" "$setup" "$zip" --draft --verify-tag --title "$TITLE" --notes-file notes.md
           echo "Draft created: $(gh release view "$TAG" --json url --jq .url)"

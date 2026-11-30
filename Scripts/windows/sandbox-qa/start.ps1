@@ -1,13 +1,15 @@
 # Starts the Qt desktop app inside Windows Sandbox so UI checks never move the host's mouse or touch the
 # host's CodexBar settings, accounts or provider CLIs.
 #
-#   powershell -ExecutionPolicy Bypass -File Scripts\windows\sandbox-qa\start.ps1 [-AppDir <staged app>] [-Language ko]
+#   powershell -ExecutionPolicy Bypass -File Scripts\windows\sandbox-qa\start.ps1 [-AppDir <staged app>] [-Language ko] [-FakeCli]
 #
 # The sandbox has no network, clipboard, audio or video. The app folder is mapped read-only; only
 # .build\sandbox-qa\out is writable. Drive the app with send.ps1, then close the sandbox window to discard it.
+# -FakeCli puts no-op codex.cmd and claude.cmd on the sandbox PATH so sign-in buttons take the "started" path.
 param(
     [string] $AppDir = "",
-    [ValidateSet("system", "en", "ko")] [string] $Language = "system"
+    [ValidateSet("system", "en", "ko")] [string] $Language = "system",
+    [switch] $FakeCli
 )
 $ErrorActionPreference = "Stop"
 $root = Resolve-Path (Join-Path $PSScriptRoot "..\..\..")
@@ -28,6 +30,12 @@ foreach ($dir in $qa, $out) {
     New-Item -ItemType Directory -Force $dir | Out-Null
 }
 Copy-Item (Join-Path $PSScriptRoot "agent.ps1") $qa
+if ($FakeCli) {
+    $bin = New-Item -ItemType Directory -Force (Join-Path $qa "bin")
+    foreach ($name in "codex", "claude") {
+        Set-Content -Encoding ascii (Join-Path $bin "$name.cmd") "@echo Fake $name CLI: %*"
+    }
+}
 @{ language = $Language } | ConvertTo-Json | Set-Content -Encoding ascii (Join-Path $qa "settings.json")
 
 $config = @"

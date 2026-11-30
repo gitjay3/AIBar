@@ -1,15 +1,45 @@
 # Builds the Qt desktop app (Integrations/Linux) and the CLI for Windows and stages a portable folder.
 #
 #   powershell -ExecutionPolicy Bypass -File Scripts\windows\package-desktop.ps1 [-QtDir <Qt>\6.12.1\msvc2022_64]
+#       [-Version 0.85.1.1] [-Archive]
 #
-# Output: .build\windows-dist\AIBar\ with AIBar.exe (tray app), codexbar.exe (CLI), Qt and Swift runtime DLLs.
+# Output: .build\windows-dist\AIBar\ with AIBar.exe (tray app), codexbar.exe (CLI), Qt and Swift runtime DLLs,
+# LICENSE and THIRD-PARTY-NOTICES.txt. -Archive also writes .build\windows-dist\AIBar-<Version>-windows-x64.zip.
 # The app launches `codexbar` by name; Windows resolves it from the app's own folder first.
 param(
-    [string] $QtDir = (Join-Path $env:USERPROFILE "Qt\6.12.1\msvc2022_64")
+    [string] $QtDir = (Join-Path $env:USERPROFILE "Qt\6.12.1\msvc2022_64"),
+    # Version stamped into AIBar.exe and VERSION. Defaults to MARKETING_VERSION from version.env; Windows releases pass
+    # MARKETING_VERSION.N from their windows-v tag (docs/windows-release-plan.md).
+    [string] $Version,
+    [switch] $Archive
 )
 $ErrorActionPreference = "Stop"
 $root = Resolve-Path (Join-Path $PSScriptRoot "..\..")
 if (-not (Test-Path (Join-Path $QtDir "bin\qmake.exe"))) { throw "qmake not found under $QtDir; pass -QtDir." }
+if (-not $Version) {
+    $versionLine = Select-String -Path (Join-Path $root "version.env") -Pattern "^MARKETING_VERSION=(.+)$" | Select-Object -First 1
+    if (-not $versionLine) { throw "MARKETING_VERSION not found in version.env; pass -Version." }
+    $Version = $versionLine.Matches[0].Groups[1].Value.Trim()
+}
+if ($Version -notmatch '^[0-9][0-9A-Za-z._-]{0,79}$') { throw "Invalid version: $Version" }
+$env:CODEXBAR_DESKTOP_VERSION = $Version
+
+# Swift tools and runtime: use the toolchain on PATH (a per-user winget install or CI), else the per-user default.
+$swiftExe = Get-Command swift.exe -ErrorAction SilentlyContinue
+$llvmStrip = if ($swiftExe) { Get-Item (Join-Path (Split-Path $swiftExe.Source) "llvm-strip.exe") -ErrorAction SilentlyContinue }
+if (-not $llvmStrip) {
+    $llvmStrip = Get-ChildItem "$env:LOCALAPPDATA\Programs\Swift\Toolchains\*\usr\bin\llvm-strip.exe" -ErrorAction SilentlyContinue |
+        Sort-Object FullName -Descending | Select-Object -First 1
+}
+if (-not $llvmStrip) { throw "llvm-strip.exe not found beside swift.exe or under %LOCALAPPDATA%\Programs\Swift\Toolchains." }
+$swiftRuntime = $env:PATH -split ';' | Where-Object { $_ -and (Test-Path (Join-Path $_ "swiftCore.dll") -PathType Leaf) } |
+    Select-Object -First 1
+if (-not $swiftRuntime) {
+    $swiftRuntime = Get-ChildItem "$env:LOCALAPPDATA\Programs\Swift\Runtimes\*\usr\bin" -Directory -ErrorAction SilentlyContinue |
+        Sort-Object { [version](Split-Path -Leaf (Split-Path -Parent (Split-Path -Parent $_.FullName))) } -Descending |
+        Select-Object -First 1 -ExpandProperty FullName
+}
+if (-not $swiftRuntime) { throw "Swift runtime DLLs (swiftCore.dll) not found on PATH or under %LOCALAPPDATA%\Programs\Swift\Runtimes." }
 
 & (Join-Path $PSScriptRoot "build.ps1") -Configuration release
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -20,10 +50,10 @@ if (-not (Test-Path $vswhere)) { throw "vswhere.exe not found; install Visual St
 $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
 if (-not $vsPath) { throw "Visual Studio C++ x64 build tools not found." }
 $vcvars = Join-Path $vsPath "VC\Auxiliary\Build\vcvars64.bat"
-$versionLine = Select-String -Path (Join-Path $root "version.env") -Pattern "^MARKETING_VERSION=(.+)$" | Select-Object -First 1
-if ($versionLine) { $env:CODEXBAR_DESKTOP_VERSION = $versionLine.Matches[0].Groups[1].Value.Trim() }
 $buildDir = Join-Path $root ".build\windows-desktop"
 New-Item -ItemType Directory -Force $buildDir | Out-Null
+# main.cpp is the only user of the CODEXBAR_DESKTOP_VERSION define, and nmake does not rebuild when a define changes.
+Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $buildDir "release\main.obj")
 $pro = Join-Path $root "Integrations\Linux\codexbar-linux.pro"
 cmd /c "call `"$vcvars`" >nul && cd /d `"$buildDir`" && `"$QtDir\bin\qmake.exe`" `"$pro`" CONFIG+=release && nmake /nologo"
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -54,22 +84,15 @@ Get-ChildItem (Join-Path $dist "qml") -Recurse -Directory -ErrorAction SilentlyC
 $stagedCli = Join-Path $dist "codexbar.exe"
 Copy-Item (Join-Path $cliBin "CodexBarCLI.exe") $stagedCli
 # Swift for Windows emits DWARF debug sections into release binaries (~80+ MB); strip debug info from the staged CLI.
-$llvmStrip = Get-ChildItem "$env:LOCALAPPDATA\Programs\Swift\Toolchains\*\usr\bin\llvm-strip.exe" -ErrorAction SilentlyContinue |
-    Sort-Object FullName -Descending | Select-Object -First 1
-if ($llvmStrip) {
-    & $llvmStrip.FullName --strip-debug $stagedCli
-    if ($LASTEXITCODE) { exit $LASTEXITCODE }
-}
-if ($env:CODEXBAR_DESKTOP_VERSION) {
-    Set-Content -Path (Join-Path $dist "VERSION") -Value $env:CODEXBAR_DESKTOP_VERSION -Encoding ascii -NoNewline
-}
+& $llvmStrip.FullName --strip-debug $stagedCli
+if ($LASTEXITCODE) { exit $LASTEXITCODE }
+Set-Content -Path (Join-Path $dist "VERSION") -Value $Version -Encoding ascii -NoNewline
+Copy-Item (Join-Path $root "LICENSE") $dist
+Copy-Item (Join-Path $PSScriptRoot "THIRD-PARTY-NOTICES.txt") $dist
+Copy-Item (Join-Path $PSScriptRoot "licenses") $dist -Recurse
 Get-ChildItem $cliBin -Directory -Filter "*.bundle" | Copy-Item -Destination $dist -Recurse
 # The Swift runtime is not installed on end-user PCs; ship it beside the CLI.
-$swiftRuntime = Get-ChildItem "$env:LOCALAPPDATA\Programs\Swift\Runtimes\*\usr\bin" -Directory -ErrorAction SilentlyContinue |
-    Sort-Object { [version](Split-Path -Leaf (Split-Path -Parent (Split-Path -Parent $_.FullName))) } -Descending |
-    Select-Object -First 1
-if (-not $swiftRuntime) { throw "Swift runtime DLLs not found under %LOCALAPPDATA%\Programs\Swift\Runtimes." }
-Copy-Item (Join-Path $swiftRuntime.FullName "*.dll") $dist
+Copy-Item (Join-Path $swiftRuntime "*.dll") $dist
 # Drop unreferenced debug/specialized runtime DLLs not imported by the CLI or Qt tray app.
 foreach ($unusedDll in "swiftSwiftOnoneSupport.dll", "swiftRemoteMirror.dll", "swift_Differentiation.dll", "swiftDistributed.dll", "swiftRegexBuilder.dll", "vccorlib140.dll", "concrt140.dll") {
     Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $dist $unusedDll)
@@ -77,3 +100,14 @@ foreach ($unusedDll in "swiftSwiftOnoneSupport.dll", "swiftRemoteMirror.dll", "s
 
 $size = "{0:N0} MB" -f ((Get-ChildItem $dist -Recurse | Measure-Object Length -Sum).Sum / 1MB)
 Write-Host "Staged $dist ($size)"
+
+if ($Archive) {
+    $distRoot = Split-Path $dist -Parent
+    $zip = Join-Path $distRoot "AIBar-$Version-windows-x64.zip"
+    Remove-Item -Force -ErrorAction SilentlyContinue $zip
+    # Windows' own bsdtar writes "/" entry names; Windows PowerShell's Compress-Archive and ZipFile write "\".
+    # The archive keeps the top-level AIBar/ folder so extracting it never scatters files.
+    & "$env:SystemRoot\System32\tar.exe" -a -c -f $zip -C $distRoot (Split-Path -Leaf $dist)
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
+    Write-Host "Archived $zip (SHA-256 $((Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()))"
+}

@@ -1,0 +1,27 @@
+AIBar for Windows - third-party notices
+
+AIBar is a Windows build of CodexBar (https://github.com/steipete/CodexBar). AIBar's own code is distributed under
+the MIT License in the LICENSE file in this folder. This folder also contains the following unmodified third-party
+components, loaded as separate dynamic libraries.
+
+Qt 6 (Qt6*.dll, plugins\, qml\)
+  Copyright (C) The Qt Company Ltd. and other contributors.
+  Used under the GNU Lesser General Public License version 3 (LGPL-3.0-only).
+  License text: licenses\LGPL-3.0.txt, which incorporates licenses\GPL-3.0.txt (both in this folder).
+  Source code: https://download.qt.io/official_releases/qt/ (use the version printed by Qt6Core.dll's file
+  properties). You may replace these Qt libraries with your own compatible build of the same Qt version.
+  Qt licensing overview: https://www.qt.io/licensing/open-source-lgpl-obligations
+
+Swift runtime and Foundation (swift*.dll, Foundation*.dll, dispatch.dll, BlocksRuntime.dll)
+  Copyright (c) Apple Inc. and the Swift project authors.
+  Apache License 2.0 with Runtime Library Exception: https://www.swift.org/LICENSE.txt
+  Source code: https://github.com/swiftlang
+
+ICU (_FoundationICU.dll)
+  Copyright (c) Unicode, Inc. and others.
+  Unicode License v3: https://www.unicode.org/license.txt
+
+Microsoft Visual C++ runtime (vcruntime140*.dll, msvcp140*.dll)
+  Copyright (c) Microsoft Corporation.
+  Redistributed under the Microsoft Visual Studio license terms for redistributable code:
+  https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution

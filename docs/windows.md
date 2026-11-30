@@ -27,14 +27,38 @@ powershell -ExecutionPolicy Bypass -File Scripts\windows\build.ps1 [-Configurati
 
 # CLI + tray app, staged as a portable folder: .build\windows-dist\AIBar\
 powershell -ExecutionPolicy Bypass -File Scripts\windows\package-desktop.ps1 [-QtDir <Qt>\6.12.1\msvc2022_64]
+
+# Same, plus .build\windows-dist\AIBar-<version>-windows-x64.zip
+powershell -ExecutionPolicy Bypass -File Scripts\windows\package-desktop.ps1 -Version 0.85.1.1 -Archive
 ```
+
+`-Version` defaults to `MARKETING_VERSION` from `version.env`. The Swift tools and runtime DLLs come from the
+toolchain on `PATH` (falling back to `%LOCALAPPDATA%\Programs\Swift`), so the same script runs on CI.
 
 `build.ps1` stages the OS `winsqlite3.lib` as `sqlite3.lib`, works around the MSVC STL / Clang version check, and
 embeds `Scripts\windows\codexbar.manifest`. That manifest sets the UTF-8 process code page; without it, the CRT
 and `-A` Win32 calls in `WindowsPOSIXCompat.swift` read UTF-8 paths in the legacy code page (for example CP949),
 and files under a user name with non-ASCII characters fail to open.
 
-The staged folder holds `AIBar.exe` (the tray app), `codexbar.exe`, the Qt runtime from `windeployqt`, and the Swift runtime DLLs.
+The staged folder holds `AIBar.exe` (the tray app), `codexbar.exe`, the Qt runtime from `windeployqt`, the Swift
+runtime DLLs, `LICENSE`, and from `Scripts\windows` the `THIRD-PARTY-NOTICES.txt` file and `licenses\` (Qt's
+LGPL-3.0/GPL-3.0 texts).
+
+## Releases
+
+`.github/workflows/release-windows.yml` builds the portable ZIP on `windows-2025` and drafts a GitHub release.
+Tags are `windows-v<MARKETING_VERSION>.<N>`: `N` starts at 1, increases for Windows-only rebuilds of the same app
+version, and restarts at 1 when `MARKETING_VERSION` changes. The prefix keeps them out of `release.yml`'s `v*`
+trigger. Rationale and next steps (signing, installer, WinGet) are in [windows-release-plan.md](windows-release-plan.md).
+
+1. Commit everything the build needs (for example `Integrations/Linux/icon.ico`); the workflow builds the tag's commit.
+2. Optional dry run: **Actions → Release Windows → Run workflow** with `dry_run` on. This button appears only once
+   the workflow file is on the default branch; otherwise push a tag.
+3. `git tag windows-v0.85.1.1 && git push origin windows-v0.85.1.1`. The workflow checks that the tag matches
+   `version.env`, runs the QML tests, packages, attests the ZIP, and creates a **draft** release with the ZIP.
+   GitHub shows each asset's SHA-256 next to it, so there is no separate checksum file.
+4. Download the draft's ZIP, check it in Windows Sandbox, then publish the draft. Never reuse a tag; to fix a release,
+   tag the next `N`.
 
 ## Behavior differences from Linux
 
@@ -86,7 +110,7 @@ Only one sandbox runs at a time. Windows 11 24H2 also ships the `wsb` CLI (`wsb 
 
 ## Known gaps
 
-- No installer or signing: the staged folder is portable and per-user.
+- No installer or signing: the release ZIP is portable and per-user, and SmartScreen warns on first run.
 - The Usage & Spend window (`--usage`, `--spending`) is not translated; the Windows tray never opens it.
 - Kimi desktop session discovery, Cursor local app auth (`%APPDATA%\Cursor`), Kiro CLI local state (`%APPDATA%\kiro-cli`),
   and Antigravity local port discovery (`lsof`/`/proc`) are POSIX-only and do not read Windows installs yet.

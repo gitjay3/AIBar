@@ -85,6 +85,9 @@ jobs:
           target: desktop
           arch: win64_msvc2022_64
           cache: true
+          # aqtinstall 3.3.0 (latest PyPI release) cannot read the Qt 6.11+ repository layout (aqtinstall#959, #1000).
+          # Pin the commit moonlight-qt uses for Qt 6.12.1 on windows-2025; return to a PyPI release once one ships.
+          aqtsource: git+https://github.com/miurahr/aqtinstall.git@073e34d7c2ab4ae6961ed7cca690b3abd5ba5a7e
       - name: Run QML tests
         shell: powershell
         env:

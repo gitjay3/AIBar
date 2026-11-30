@@ -1,3 +1,14 @@
+> [!NOTE]
+> **AIBar for Windows.** This fork builds [CodexBar](https://github.com/steipete/CodexBar)'s CLI and Qt tray app for
+> Windows. Download the portable ZIP from [Releases](https://github.com/gitjay3/AIBar/releases/latest), extract it into
+> your user folder, and run `AIBar\AIBar.exe`. The builds are not code-signed yet: compare the ZIP's SHA-256 with the
+> value shown next to the asset, then choose **More info → Run anyway** if SmartScreen warns. Details:
+> [docs/windows.md](docs/windows.md). Everything below is the upstream macOS README.
+>
+> **Windows용 AIBar.** [Releases](https://github.com/gitjay3/AIBar/releases/latest)에서 ZIP을 받아 사용자 폴더에 풀고
+> `AIBar\AIBar.exe`를 실행하세요. 아직 코드 서명이 없어 SmartScreen 경고가 뜰 수 있으니, 파일 옆 SHA-256 값을 확인한 뒤
+> **추가 정보 → 실행**을 누르세요.
+
 # CodexBar 🎚️ — May your tokens never run out.
 
 > Every AI coding limit, in your menu bar.

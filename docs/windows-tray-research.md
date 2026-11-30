@@ -12,6 +12,17 @@ read_when:
 download.qt.io 저장소 메타데이터, learn.microsoft.com, GitHub 저장소)에서 확인했다. 확인하지 못한 항목은 마지막
 "미확인 사항"에 따로 모았다.
 
+> **구현 이후 달라진 점 (2026-11-30).** 이 문서는 구현 전 조사 기록이다. 현재 빌드·실행 방법은
+> [windows.md](windows.md)를 따른다. 조사와 달라진 부분은 다음과 같다.
+> - Qt는 aqtinstall 대신 공식 설치 프로그램으로 `%USERPROFILE%\Qt`에 설치했다. 스크립트 기본값도 이 경로다.
+>   그래서 Python 설치는 필요 없었다.
+> - 트레이 앱 실행 파일은 `codexbar-desktop.exe`가 아니라 `CodexBarTray.exe`다(CLI `codexbar.exe`와 대소문자만 다른
+>   이름 충돌을 피함).
+> - `package-desktop.ps1`이 만든 배포 폴더는 약 275 MB다. `codexbar.exe` 약 100 MB, ICU 약 37 MB,
+>   `opengl32sw.dll` 약 20 MB가 크다.
+> - VC 런타임 DLL은 Swift 런타임 폴더의 DLL을 복사할 때 함께 들어간다(app-local 배포). windeployqt는
+>   `VCINSTALLDIR`이 없어서 런타임을 복사하지 않는다는 경고만 낸다.
+
 ## 1. 요약 / 추천
 
 **추천: `Integrations/Linux`의 Qt 6 앱을 그대로 Windows에서 빌드한다. 필요한 곳에만 `win32 { }` / `#ifdef Q_OS_WIN`

@@ -3,15 +3,15 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import "../Shared/Usage.js" as Usage
 
-// Settings modeled on the macOS Preferences window: a sidebar of panes, one row per setting
-// (title and description on the left, control on the right), and changes that apply immediately.
+// Settings apply immediately. The pane selector and wider controls reflow in narrow windows.
 ApplicationWindow {
     id: window
     readonly property bool isWindows: Qt.platform.os === "windows"
     readonly property string appName: isWindows ? "AIBar" : "CodexBar"
-    title: qsTr("%1 Settings").arg(appName)
+    title: qsTr("Settings")
     width: 760; height: 560
-    minimumWidth: 620; minimumHeight: 440
+    minimumWidth: 360; minimumHeight: 300
+    readonly property bool compactNavigation: width < 680
     readonly property var s: desktop.settings
     property int pane: 0
     readonly property var panes: [qsTr("General"), qsTr("Providers"), qsTr("Notifications"), qsTr("Display"), qsTr("Advanced"), qsTr("About")]
@@ -80,12 +80,14 @@ ApplicationWindow {
     onClosing: function(event) { event.accepted = false; hide(); }
     Shortcut { sequence: "Escape"; onActivated: window.hide() }
 
-    RowLayout {
+    GridLayout {
         anchors.fill: parent
-        spacing: 0
+        columns: window.compactNavigation ? 1 : 2
+        columnSpacing: 0; rowSpacing: 0
 
         // Sidebar
         Rectangle {
+            visible: !window.compactNavigation
             Layout.fillHeight: true
             Layout.preferredWidth: 190
             color: window.cardColor
@@ -125,6 +127,18 @@ ApplicationWindow {
             }
         }
 
+        ComboBox {
+            objectName: "settingsPaneSelector"
+            visible: window.compactNavigation
+            Layout.fillWidth: true
+            Layout.leftMargin: 16; Layout.rightMargin: 16; Layout.topMargin: 12
+            Accessible.name: qsTr("Settings")
+            model: window.panes
+            currentIndex: window.pane
+            onModelChanged: currentIndex = Qt.binding(() => window.pane)
+            onActivated: index => window.pane = index
+        }
+
         // Content
         ScrollView {
             id: scroll
@@ -136,6 +150,7 @@ ApplicationWindow {
                 spacing: 8
 
                 Label {
+                    visible: !window.compactNavigation
                     text: window.panes[window.pane]
                     font.pixelSize: 22; font.weight: Font.DemiBold
                     Layout.leftMargin: 28; Layout.topMargin: 22; Layout.bottomMargin: 8
@@ -241,14 +256,30 @@ ApplicationWindow {
                             icon: "image://provider-icon/" + providerId + "?color=" + palette.windowText.toString().slice(1)
                             ToolButton {
                                 text: "↑"; opacity: providerRow.slot >= 0 ? 1 : 0; enabled: providerRow.slot > 0
+                                implicitWidth: 30; implicitHeight: 28
+                                font.pixelSize: 13
                                 Accessible.name: qsTr("Move %1 up").arg(providerRow.displayName)
                                 onClicked: window.moveProvider(providerRow.providerId, -1)
+                                background: Rectangle {
+                                    radius: 6
+                                    color: parent.down ? window.dividerColor : parent.hovered ? window.cardColor : "transparent"
+                                    border.color: parent.enabled ? window.dividerColor : "transparent"
+                                    border.width: 1
+                                }
                             }
                             ToolButton {
                                 text: "↓"; opacity: providerRow.slot >= 0 ? 1 : 0
                                 enabled: providerRow.slot >= 0 && providerRow.slot < window.enabledProviders.length - 1
+                                implicitWidth: 30; implicitHeight: 28
+                                font.pixelSize: 13
                                 Accessible.name: qsTr("Move %1 down").arg(providerRow.displayName)
                                 onClicked: window.moveProvider(providerRow.providerId, 1)
+                                background: Rectangle {
+                                    radius: 6
+                                    color: parent.down ? window.dividerColor : parent.hovered ? window.cardColor : "transparent"
+                                    border.color: parent.enabled ? window.dividerColor : "transparent"
+                                    border.width: 1
+                                }
                             }
                             Switch {
                                 checked: providerRow.slot >= 0
@@ -383,7 +414,7 @@ ApplicationWindow {
                         description: qsTr("Path to %1 used to fetch usage.").arg(window.isWindows ? "codexbar.exe" : "codexbar")
                         TextField {
                             id: executable
-                            Layout.preferredWidth: 260
+                            Layout.preferredWidth: 210
                             text: window.s.executable
                             selectByMouse: true
                             onEditingFinished: if (text.trim() !== window.s.executable) window.save({executable: text.trim()})
@@ -453,26 +484,29 @@ ApplicationWindow {
         }
     }
 
-    // Title and description on the left, controls on the right.
     component SettingRow: Item {
         id: row
         property string title
         property string description
         property string icon: ""
         property color descriptionColor: window.secondaryText
+        readonly property bool stacked: controlRow.implicitWidth >= 140 && width - controlRow.implicitWidth < 250
         default property alias controls: controlRow.data
         Layout.fillWidth: true
-        implicitHeight: Math.max(56, textColumn.implicitHeight + 22)
+        implicitHeight: Math.max(56, rowLayout.implicitHeight + 22)
         Rectangle {
             anchors.top: parent.top; width: parent.width; height: 1
             color: window.dividerColor
             visible: row.y > 0
         }
-        RowLayout {
+        GridLayout {
+            id: rowLayout
             anchors.fill: parent
             anchors.leftMargin: 16; anchors.rightMargin: 14
-            spacing: 12
+            anchors.topMargin: 11; anchors.bottomMargin: 11
+            columns: 3; columnSpacing: 12; rowSpacing: 8
             Image {
+                id: rowIcon
                 visible: row.icon !== "" && status === Image.Ready
                 source: row.icon
                 sourceSize: Qt.size(40, 40)
@@ -480,6 +514,8 @@ ApplicationWindow {
             }
             ColumnLayout {
                 id: textColumn
+                Layout.row: 0; Layout.column: rowIcon.visible ? 1 : 0
+                Layout.columnSpan: row.stacked ? (rowIcon.visible ? 2 : 3) : (rowIcon.visible ? 1 : 2)
                 Layout.fillWidth: true
                 spacing: 2
                 Label { text: row.title; Layout.fillWidth: true; elide: Text.ElideRight; textFormat: Text.PlainText }
@@ -493,7 +529,14 @@ ApplicationWindow {
                     textFormat: Text.PlainText
                 }
             }
-            RowLayout { id: controlRow; spacing: 6 }
+            RowLayout {
+                id: controlRow
+                Layout.row: row.stacked ? 1 : 0
+                Layout.column: row.stacked ? 0 : 2
+                Layout.columnSpan: row.stacked ? 3 : 1
+                Layout.alignment: row.stacked ? Qt.AlignLeft : Qt.AlignRight
+                spacing: 6
+            }
         }
     }
 

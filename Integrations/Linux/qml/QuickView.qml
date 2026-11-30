@@ -1,17 +1,27 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Window
 import "../Shared/Usage.js" as Usage
 
 ApplicationWindow {
     id: window
     readonly property string appName: Qt.platform.os === "windows" ? "AIBar" : "CodexBar"
     title: appName
-    width: 420
-    height: selectedIndex === -1 ? Math.min(650, 405 + desktop.entries.length * 54) : 680
-    minimumWidth: pinned ? 180 : 360; minimumHeight: pinned ? 40 : 400
+    property size trayWorkArea: Qt.size(0, 0)
+    readonly property int expandedWidthForScreen: Math.min(expandedWidth, trayWorkArea.width || expandedWidth)
+    width: expandedWidthForScreen
+    readonly property int availableHeight: trayWorkArea.height > 0 ? trayWorkArea.height
+        : Screen.desktopAvailableHeight > 32 ? Screen.desktopAvailableHeight - 32 : 680
+    readonly property int maxExpandedHeight: Math.min(680, availableHeight)
+    readonly property int expandedHeight: Math.min(maxExpandedHeight,
+        expandedHeightPreference || Math.max(360, Math.ceil(bodyContent.height + 275)))
+    height: expandedHeight
+    minimumWidth: pinned ? 180 : Math.min(360, trayWorkArea.width || 360)
+    minimumHeight: pinned ? 40 : Math.min(320, maxExpandedHeight)
     property bool pinned: false
-    property size expandedSize
+    property int expandedWidth: 420
+    property int expandedHeightPreference: 0
     property int expandedFlags
     readonly property var capsuleEntry: selectedEntry || desktop.entries[0]
     readonly property bool capsuleRefreshFailed: !!desktop.error || !!(capsuleEntry && capsuleEntry.failed)
@@ -42,13 +52,14 @@ ApplicationWindow {
     function setPinned(value) {
         if (value === pinned) return;
         if (value) {
-            expandedSize = Qt.size(width, height);
+            if (width !== expandedWidthForScreen) expandedWidth = width;
+            if (height !== expandedHeight) expandedHeightPreference = height;
             expandedFlags = flags;
         }
         pinned = value;
         flags = value ? Qt.Window | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.NoDropShadowWindowHint : expandedFlags;
-        width = value ? capsuleWidth : expandedSize.width;
-        height = value ? 40 : expandedSize.height;
+        width = value ? capsuleWidth : Qt.binding(() => expandedWidthForScreen);
+        height = value ? 40 : Qt.binding(() => expandedHeight);
         Qt.callLater(fitWindow);
         if (!value) settleFrame.restart();
         if (!value) pinButton.forceActiveFocus();
@@ -91,8 +102,19 @@ ApplicationWindow {
     SystemPalette { id: nativePalette }
     readonly property int capsuleWidth: Math.max(180, capsuleRow.implicitWidth + 45)
     function fitWindow() { desktop.fitQuickView(window, pinned); }
-    // X11 window managers restore the title bar asynchronously after the flag change.
-    Timer { id: settleFrame; interval: 120; onTriggered: if (!window.pinned) window.fitWindow() }
+    // Native frame changes can adjust the client size after the flags are restored.
+    Timer {
+        id: settleFrame
+        interval: 120
+        onTriggered: {
+            if (window.pinned) return;
+            if (window.width !== window.expandedWidthForScreen)
+                window.width = Qt.binding(() => window.expandedWidthForScreen);
+            if (window.height !== window.expandedHeight)
+                window.height = Qt.binding(() => window.expandedHeight);
+            window.fitWindow();
+        }
+    }
     onCapsuleWidthChanged: if (pinned) {
         width = capsuleWidth;
         Qt.callLater(fitWindow);
@@ -471,6 +493,7 @@ ApplicationWindow {
                     RowLayout {
                         width: parent.width
                         Label {
+                            visible: !window.selectedEntry || !window.selectedEntry.error || desktop.busy || !!desktop.updated
                             text: desktop.busy ? qsTr("Refreshing usage…") : desktop.stale ?
                                 qsTr("Usage may be out of date") : desktop.updated ? qsTr("Updated %1").arg(desktop.updated) : qsTr("Waiting for usage…")
                             color: window.secondaryText; font.pixelSize: 12
@@ -576,6 +599,7 @@ ApplicationWindow {
                                 Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
                             }
                         }
+                        Button { text: qsTr("Spending details"); onClicked: window.openPage("spending") }
                     }
                     Repeater {
                         model: window.selectedEntry ? window.selectedEntry.details : []

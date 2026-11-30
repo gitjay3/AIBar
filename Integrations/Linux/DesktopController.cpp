@@ -86,6 +86,25 @@ void DesktopController::fitQuickView(QWindow *window, bool compact) {
     if (frame.topLeft() != QPoint(x, y)) window->setFramePosition({x, y});
 }
 
+void DesktopController::fitDesktopWindow(QWindow *window) {
+#ifdef Q_OS_WIN
+    if (!window || !window->screen() || window->visibility() != QWindow::Windowed) return;
+    const auto bounds = window->screen()->availableGeometry();
+    if (bounds.isEmpty()) return;
+    const auto margins = window->frameMargins();
+    const QSize frameInsets(margins.left() + margins.right(), margins.top() + margins.bottom());
+    const auto size = window->size().boundedTo(bounds.size() - frameInsets).expandedTo(window->minimumSize());
+    if (size != window->size()) window->resize(size);
+    const auto frameSize = size + frameInsets;
+    const auto position = window->framePosition();
+    const int x = std::clamp(position.x(), bounds.x(), std::max(bounds.x(), bounds.right() - frameSize.width() + 1));
+    const int y = std::clamp(position.y(), bounds.y(), std::max(bounds.y(), bounds.bottom() - frameSize.height() + 1));
+    if (position != QPoint(x, y)) window->setFramePosition({x, y});
+#else
+    Q_UNUSED(window);
+#endif
+}
+
 QJSValue DesktopController::call(const QJSValue &model, const QString &function, const QJSValueList &args) const {
     return model.property(function).call(args);
 }

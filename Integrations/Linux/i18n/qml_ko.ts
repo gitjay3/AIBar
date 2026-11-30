@@ -148,7 +148,98 @@
     </message>
 </context>
 <context>
+    <name>Dashboard</name>
+    <message>
+        <source>Usage</source>
+        <translation>사용량</translation>
+    </message>
+    <message>
+        <source>Spending details</source>
+        <translation>지출 상세</translation>
+    </message>
+    <message>
+        <source>Menu</source>
+        <translation>메뉴</translation>
+    </message>
+    <message>
+        <source>Copy summary</source>
+        <translation>요약 복사</translation>
+    </message>
+    <message>
+        <source>Quit %1</source>
+        <translation>%1 종료</translation>
+    </message>
+    <message>
+        <source>Settings…</source>
+        <translation>설정…</translation>
+    </message>
+    <message>
+        <source>Refreshing usage…</source>
+        <translation>사용량 새로 고치는 중…</translation>
+    </message>
+    <message>
+        <source>Usage is out of date</source>
+        <translation>사용량이 오래되었을 수 있습니다</translation>
+    </message>
+    <message>
+        <source>Updated %1</source>
+        <translation>%1 업데이트</translation>
+    </message>
+    <message>
+        <source>Waiting for usage…</source>
+        <translation>사용량 기다리는 중…</translation>
+    </message>
+    <message>
+        <source>Estimated from local Codex and Claude session logs.</source>
+        <translation>이 컴퓨터의 Codex와 Claude 세션 기록을 바탕으로 추정합니다.</translation>
+    </message>
+    <message>
+        <source>Enable local spending in Settings.</source>
+        <translation>설정에서 로컬 지출을 켜세요.</translation>
+    </message>
+    <message>
+        <source>Reading local history…</source>
+        <translation>로컬 기록 읽는 중…</translation>
+    </message>
+    <message>
+        <source>No spending records to display.</source>
+        <translation>표시할 지출 기록이 없습니다.</translation>
+    </message>
+    <message>
+        <source>Today %1</source>
+        <translation>오늘 %1</translation>
+    </message>
+    <message>
+        <source>Last 30 days %1</source>
+        <translation>최근 30일 %1</translation>
+    </message>
+    <message>
+        <source>%1 tokens</source>
+        <translation>토큰 %1개</translation>
+    </message>
+    <message>
+        <source>Input %1 · Output %2 · Cached %3</source>
+        <translation>입력 %1 · 출력 %2 · 캐시 %3</translation>
+    </message>
+    <message>
+        <source>Refreshing…</source>
+        <translation>새로 고치는 중…</translation>
+    </message>
+    <message>
+        <source>Refresh</source>
+        <translation>새로 고침</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>닫기</translation>
+    </message>
+</context>
+<context>
     <name>QuickView</name>
+    <message>
+        <source>Spending details</source>
+        <translation>지출 상세</translation>
+    </message>
     <message>
         <location filename="../qml/QuickView.qml" line="17" />
         <source>Refreshing…</source>

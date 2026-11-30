@@ -95,6 +95,19 @@ TestCase {
         return null;
     }
 
+    function test_navigationAdaptsWithoutChangingThePane() {
+        var view = createTemporaryObject(settingsComponent, testCase, {visible: true, pane: 4});
+        verify(view);
+        var selector = findChild(view.contentItem, "settingsPaneSelector");
+        verify(selector);
+        view.width = 420;
+        tryCompare(selector, "visible", true);
+        compare(selector.currentIndex, 4);
+        view.width = 740;
+        tryCompare(selector, "visible", false);
+        compare(view.pane, 4);
+    }
+
     function test_providerSwitchesPersist() {
         var view = createTemporaryObject(settingsComponent, testCase, {visible: true, pane: 1});
         verify(view);
@@ -169,7 +182,7 @@ TestCase {
     }
 
     function firstComboBox(item) {
-        if (item instanceof ComboBox)
+        if (item instanceof ComboBox && item.objectName !== "settingsPaneSelector")
             return item;
         for (var child of item.children) {
             var found = firstComboBox(child);

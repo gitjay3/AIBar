@@ -54,6 +54,7 @@ public:
     Q_INVOKABLE bool saveSettings(const QVariantMap &changes);
     Q_INVOKABLE void copySummary();
     Q_INVOKABLE void fitQuickView(QWindow *window, bool compact);
+    Q_INVOKABLE void fitDesktopWindow(QWindow *window);
     QJsonObject snapshot() const;
 
 signals:

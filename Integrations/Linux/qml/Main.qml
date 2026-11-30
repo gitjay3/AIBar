@@ -13,6 +13,8 @@ QtObject {
             if (page === "usage" || page === "spending")
                 root.dashboard.selectedTab = page === "spending" ? 1 : 0;
             target.show();
+            if (target !== root.quickView)
+                Qt.callLater(desktop.fitDesktopWindow, target);
             target.raise();
             target.requestActivate();
         }

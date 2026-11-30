@@ -21,10 +21,11 @@ TestCase {
         property string error: ""
         property bool costBusy: false
         property string costError: ""
+        property string openedPage: ""
         signal changed()
         function refresh() {}
         function fitQuickView(window, compact) {}
-        function showWindow(page) {}
+        function showWindow(page) { openedPage = page; }
     }
     property var view: null
     Component { id: viewComponent; Desktop.QuickView {} }
@@ -45,12 +46,21 @@ TestCase {
             coverage: "History may be incomplete", error: "Synthetic provider cost error"}];
         desktop.costError = "Local spending could not be refreshed. Previous data may be stale.";
         desktop.costBusy = false;
+        desktop.openedPage = "";
         view = createTemporaryObject(viewComponent, testCase, {visible: true});
         verify(view);
     }
     function test_retainedCostShowsRefreshError() {
         tryVerify(function() { return shown(desktop.costError); });
         verify(shown("Today $3.00  ·  Last 30 days $12.00"));
+    }
+
+    function test_spendingDetailsOpensTheSecondaryPage() {
+        var button = textItem(view.contentItem, "Spending details");
+        verify(button);
+        button.clicked();
+        compare(desktop.openedPage, "spending");
+        compare(view.visible, false);
     }
 
     function test_overviewShowsProviderFailureGuidance() {
@@ -109,10 +119,23 @@ TestCase {
         tryVerify(function() { return shown("40% used"); });
         mouseClick(findChild(view.contentItem, "expandQuickView"));
         tryCompare(view, "height", 550);
-        compare(view.width, 510);
+        tryCompare(view, "width", 510);
         compare(view.flags, flags);
         verify(shown("Cost across accounts"));
     }
+    function test_workAreaStillControlsSizeAfterUnpinning() {
+        view.trayWorkArea = Qt.size(390, 340);
+        tryCompare(view, "width", 390);
+        tryCompare(view, "height", 340);
+        view.setPinned(true);
+        tryCompare(view, "height", 40);
+        view.setPinned(false);
+        tryCompare(view, "height", 340);
+        view.trayWorkArea = Qt.size(380, 320);
+        tryCompare(view, "width", 380);
+        tryCompare(view, "height", 320);
+    }
+
     function test_capsuleRefreshStatus() {
         desktop.settings = Object.assign({}, desktop.settings, {refreshSeconds: 300});
         view.setPinned(true);

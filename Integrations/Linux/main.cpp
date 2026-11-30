@@ -242,18 +242,24 @@ int main(int argc, char **argv) {
     applyRoundedCorners();
     QElapsedTimer sinceAutoHide;
     auto placeDropdown = [&tray, dropdown] {
+        if (!dropdown->isVisible() || dropdown->property("pinned").toBool()) return;
         auto anchor = tray.geometry();
         if (anchor.isEmpty()) anchor = QRect(QCursor::pos(), QSize(1, 1));
         auto *screen = QGuiApplication::screenAt(anchor.center());
         if (!screen) screen = QGuiApplication::primaryScreen();
+        if (!screen) return;
         const auto bounds = screen->availableGeometry();
         const int margin = 8;
+        dropdown->setProperty("trayWorkArea", (bounds.size() - QSize(2 * margin, 2 * margin)).expandedTo(QSize(1, 1)));
         const auto size = dropdown->frameGeometry().size();
         const int x = std::clamp(anchor.center().x() - size.width() / 2, bounds.left() + margin,
             std::max(bounds.left() + margin, bounds.right() - size.width() - margin));
-        // The taskbar can sit on any edge; open toward the screen's interior.
-        const int y = anchor.center().y() > bounds.center().y() ? bounds.bottom() - size.height() - margin
-                                                                 : bounds.top() + margin;
+        // The taskbar can sit on any edge; open toward the screen's interior and clamp inside available bounds.
+        const int preferredY = anchor.center().y() > bounds.center().y()
+            ? bounds.bottom() - size.height() - margin
+            : bounds.top() + margin;
+        const int y = std::clamp(preferredY, bounds.top() + margin,
+            std::max(bounds.top() + margin, bounds.bottom() - size.height() - margin));
         dropdown->setFramePosition({x, y});
     };
     QObject::connect(dropdown, &QWindow::visibleChanged, dropdown, [dropdown, applyRoundedCorners](bool visible) {
@@ -270,7 +276,12 @@ int main(int argc, char **argv) {
         }
     });
     QObject::connect(dropdown, &QWindow::heightChanged, dropdown, [dropdown, placeDropdown] {
-        if (dropdown->isVisible() && !dropdown->property("pinned").toBool()) placeDropdown();
+        if (dropdown->isVisible() && !dropdown->property("pinned").toBool())
+            QTimer::singleShot(0, dropdown, placeDropdown);
+    });
+    QObject::connect(dropdown, &QWindow::widthChanged, dropdown, [dropdown, placeDropdown] {
+        if (dropdown->isVisible() && !dropdown->property("pinned").toBool())
+            QTimer::singleShot(0, dropdown, placeDropdown);
     });
     QObject::connect(&tray, &QSystemTrayIcon::activated, &controller,
         [&controller, dropdown, placeDropdown, &sinceAutoHide](QSystemTrayIcon::ActivationReason reason) {

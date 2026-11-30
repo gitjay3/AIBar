@@ -3,9 +3,7 @@ import Foundation
 import FoundationNetworking
 #endif
 #if canImport(CoreFoundation)
-#if canImport(CoreFoundation)
 import CoreFoundation
-#endif
 #endif
 
 public enum VeniceWebUsageFetcher {
@@ -201,9 +199,7 @@ public enum VeniceWebUsageFetcher {
 
     private static func finiteNumber(_ value: Any?) -> Double? {
         if let number = value as? NSNumber {
-            #if canImport(CoreFoundation)
             guard CFGetTypeID(number as CFTypeRef) != CFBooleanGetTypeID() else { return nil }
-            #endif
             let double = number.doubleValue
             return double.isFinite ? double : nil
         }

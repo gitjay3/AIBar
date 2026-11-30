@@ -4,6 +4,8 @@ import Darwin
 import Glibc
 #elseif canImport(Musl)
 import Musl
+#elseif os(Windows)
+import WinSDK
 #endif
 import Foundation
 
@@ -92,6 +94,18 @@ extension CodexBarCLI {
     }
 
     static func runningExecutablePath(bundle: Bundle = .main) -> String? {
+        #if os(Windows)
+        if let url = bundle.executableURL,
+           let path = url.withUnsafeFileSystemRepresentation({ $0.map { String(cString: $0) } }),
+           !path.isEmpty
+        {
+            return path
+        }
+        var buffer = [WCHAR](repeating: 0, count: Int(MAX_PATH) * 4)
+        let count = GetModuleFileNameW(nil, &buffer, DWORD(buffer.count))
+        guard count > 0, count < buffer.count else { return nil }
+        return String(decoding: buffer.prefix(Int(count)), as: UTF16.self)
+        #else
         // Bundle.executableURL keeps this seam deterministic for app bundles and tests; the
         // platform-specific fallbacks cover direct standalone launches without a usable bundle.
         if let path = bundle.executableURL?.path, !path.isEmpty {
@@ -111,6 +125,7 @@ extension CodexBarCLI {
         return URL(fileURLWithPath: path).resolvingSymlinksInPath().path
         #else
         return nil
+        #endif
         #endif
     }
 

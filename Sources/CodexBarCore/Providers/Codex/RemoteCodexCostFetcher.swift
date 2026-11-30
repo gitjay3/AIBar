@@ -210,12 +210,21 @@ public struct RemoteCodexCostFetcher: Sendable {
         arguments: [String], maximumOutputBytes: Int, environment: [String: String]) async throws -> String
     {
         try Task.checkCancellation()
+        #if os(Windows)
+        let allowedEnvironment = Set([
+            "PATH", "SYSTEMROOT", "WINDIR", "USERPROFILE", "TEMP", "TMP",
+            "HOME", "USER", "LOGNAME", "LANG", "LC_ALL", "SSH_AUTH_SOCK",
+        ])
+        let filteredEnvironment = environment.filter { allowedEnvironment.contains($0.key.uppercased()) }
+        #else
         let allowedEnvironment = Set(["PATH", "HOME", "USER", "LOGNAME", "LANG", "LC_ALL", "SSH_AUTH_SOCK"])
+        let filteredEnvironment = environment.filter { allowedEnvironment.contains($0.key) }
+        #endif
         let output: String
         do {
             output = try await self.runner(
                 arguments,
-                environment.filter { allowedEnvironment.contains($0.key) },
+                filteredEnvironment,
                 maximumOutputBytes)
         } catch is CancellationError {
             throw CancellationError()

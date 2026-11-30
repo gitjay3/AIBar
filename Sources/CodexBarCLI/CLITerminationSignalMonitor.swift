@@ -19,6 +19,12 @@ final class CLITerminationSignalMonitor: @unchecked Sendable {
     private var isCancelled = false
 
     init(onSignal: @escaping @Sendable (Int32) -> Void) {
+        #if os(Windows)
+        // libdispatch does not support DISPATCH_SOURCE_TYPE_SIGNAL on Windows; WindowsChildProcessJob
+        // handles descendant cleanup when the CLI exits.
+        _ = onSignal
+        self.sources = []
+        #else
         self.sources = Self.signalNumbers.map { signalNumber in
             Self.installCaptureHandler(for: signalNumber)
             let source = DispatchSource.makeSignalSource(signal: signalNumber, queue: .global(qos: .utility))
@@ -28,6 +34,7 @@ final class CLITerminationSignalMonitor: @unchecked Sendable {
             source.resume()
             return source
         }
+        #endif
     }
 
     func cancel() {

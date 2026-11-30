@@ -146,7 +146,7 @@ public enum SubprocessRunner {
         label: String) async throws -> SubprocessResult
     {
         let executableURL = URL(fileURLWithPath: binary).standardizedFileURL
-        guard FileManager.default.isExecutableFile(atPath: executableURL.path) else {
+        guard PathList.isLaunchableFile(executableURL.path, fileManager: .default) else {
             throw SubprocessRunnerError.binaryNotFound(binary)
         }
 

@@ -605,10 +605,15 @@ public struct OpenCodexUsageStore: Sendable {
                 }
                 throw POSIXError(POSIXErrorCode(rawValue: err) ?? .EIO)
             }
+            #if os(Windows)
+            let fileIdentity = windowsFileIdentity(at: url) ?? "\(status.st_dev):\(status.st_ino)"
+            #else
+            let fileIdentity = "\(status.st_dev):\(status.st_ino)"
+            #endif
             return LogIdentity(
                 url: url,
                 path: url.path,
-                fileIdentity: "\(status.st_dev):\(status.st_ino)",
+                fileIdentity: fileIdentity,
                 size: Int64(status.st_size))
         }
     }

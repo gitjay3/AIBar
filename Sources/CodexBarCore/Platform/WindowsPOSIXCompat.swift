@@ -22,7 +22,8 @@ public let O_NONBLOCK: Int32 = 0
 /// Shadows the CRT `open`, which defaults to text mode and would rewrite line endings; always binary here.
 public func open(_ path: UnsafePointer<CChar>, _ flags: Int32, _ mode: Int32 = 0) -> Int32 {
     var descriptor: Int32 = -1
-    let permission = mode & 0o200 == 0 ? _S_IREAD : _S_IREAD | _S_IWRITE
+    let writable = (mode == 0 && (flags & O_CREAT) != 0) || (mode & 0o200) != 0
+    let permission = writable ? _S_IREAD | _S_IWRITE : _S_IREAD
     let error = _sopen_s(&descriptor, path, flags | _O_BINARY, _SH_DENYNO, Int32(permission))
     return error == 0 ? descriptor : -1
 }
@@ -146,9 +147,41 @@ public func realpath(
     _ path: UnsafePointer<CChar>,
     _ resolved: UnsafeMutablePointer<CChar>?) -> UnsafeMutablePointer<CChar>?
 {
-    guard GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES else { return nil }
-    guard let resolved else { return _fullpath(nil, path, 0) }
-    return _fullpath(resolved, path, Int(PATH_MAX))
+    // Swift 6 Foundation's URL.path prepends "/" before a drive letter (e.g. "/C:/...").
+    var normalized = path
+    if normalized[0] == CChar(UInt8(ascii: "/")),
+       normalized[1] != 0,
+       normalized[2] == CChar(UInt8(ascii: ":"))
+    {
+        normalized = normalized.advanced(by: 1)
+    }
+    guard GetFileAttributesA(normalized) != INVALID_FILE_ATTRIBUTES else { return nil }
+    guard let resolved else { return _fullpath(nil, normalized, 0) }
+    return _fullpath(resolved, normalized, Int(PATH_MAX))
+}
+
+/// Stable volume + file index identity for Windows, where UCRT `stat().st_ino` is always 0.
+func windowsFileIdentity(at url: URL) -> String? {
+    url.withUnsafeFileSystemRepresentation { pointer in
+        guard let pointer else { return nil }
+        let wide = String(cString: pointer).utf16 + [0]
+        let handle = wide.withUnsafeBufferPointer { buffer in
+            CreateFileW(
+                buffer.baseAddress,
+                0,
+                DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE),
+                nil,
+                DWORD(OPEN_EXISTING),
+                DWORD(FILE_FLAG_BACKUP_SEMANTICS),
+                nil)
+        }
+        guard let handle, handle != INVALID_HANDLE_VALUE else { return nil }
+        defer { CloseHandle(handle) }
+        var info = BY_HANDLE_FILE_INFORMATION()
+        guard GetFileInformationByHandle(handle, &info) else { return nil }
+        let fileIndex = (UInt64(info.nFileIndexHigh) << 32) | UInt64(info.nFileIndexLow)
+        return "\(info.dwVolumeSerialNumber):\(fileIndex)"
+    }
 }
 
 @discardableResult
@@ -168,16 +201,25 @@ public func setpgid(_: pid_t, _: pid_t) -> Int32 { -1 }
 /// Windows has no catchable termination signal for arbitrary processes, so SIGTERM is not graceful here.
 @discardableResult
 public func kill(_ pid: Int32, _ signal: Int32) -> Int32 {
-    guard pid > 0 else { return -1 }
+    guard pid > 0 else {
+        _set_errno(ESRCH)
+        return -1
+    }
     let access = signal == 0
         ? DWORD(PROCESS_QUERY_LIMITED_INFORMATION)
         : DWORD(PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION)
-    guard let handle = OpenProcess(access, false, DWORD(pid)) else { return -1 }
+    guard let handle = OpenProcess(access, false, DWORD(pid)) else {
+        _set_errno(GetLastError() == DWORD(ERROR_ACCESS_DENIED) ? EPERM : ESRCH)
+        return -1
+    }
     defer { CloseHandle(handle) }
     if signal == 0 {
         var exitCode: DWORD = 0
-        guard GetExitCodeProcess(handle, &exitCode) else { return -1 }
-        return exitCode == DWORD(STILL_ACTIVE) ? 0 : -1
+        guard GetExitCodeProcess(handle, &exitCode), exitCode == DWORD(STILL_ACTIVE) else {
+            _set_errno(ESRCH)
+            return -1
+        }
+        return 0
     }
     return TerminateProcess(handle, 1) ? 0 : -1
 }

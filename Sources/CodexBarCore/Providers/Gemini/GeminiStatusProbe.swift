@@ -1413,10 +1413,12 @@ extension GeminiStatusProbe {
         process.arguments = arguments
 
         var mergedEnvironment = environment
-        mergedEnvironment["PATH"] = PathBuilder.effectivePATH(
-            purposes: [.tty, .nodeTooling],
-            env: environment,
-            loginPATH: LoginShellPathCache.shared.current)
+        PathList.set(
+            PathBuilder.effectivePATH(
+                purposes: [.tty, .nodeTooling],
+                env: environment,
+                loginPATH: LoginShellPathCache.shared.current),
+            in: &mergedEnvironment)
         process.environment = mergedEnvironment
 
         let stdout = Pipe()

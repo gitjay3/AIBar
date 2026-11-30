@@ -135,7 +135,7 @@ public enum BinaryLocator {
         // Background refreshes must not discover and launch another agy when
         // an explicit override disables the configured CLI source.
         if let override = env["ANTIGRAVITY_CLI_PATH"] {
-            return fileManager.isExecutableFile(atPath: override) ? override : nil
+            return PathList.isLaunchableFile(override, fileManager: fileManager) ? override : nil
         }
         let bundledPaths = [
             "/Applications/Gemini.app/Contents/Helpers/agy",
@@ -170,7 +170,9 @@ public enum BinaryLocator {
         if let resolver = self.codexBinaryResolverOverrideForTesting { return resolver(env) }
         // Provider-specific by design: This named resolver supplies Codex's actual CLI executable name.
         var launchEnvironment = env
-        launchEnvironment["PATH"] = PathBuilder.effectivePATH(purposes: [.nodeTooling], env: env, loginPATH: loginPATH)
+        PathList.set(
+            PathBuilder.effectivePATH(purposes: [.nodeTooling], env: env, loginPATH: loginPATH),
+            in: &launchEnvironment)
         return self.resolveBinary(
             name: "codex",
             overrideKey: "CODEX_CLI_PATH",
@@ -214,7 +216,7 @@ public enum BinaryLocator {
         home: String = NSHomeDirectory()) -> String?
     {
         if let override = self.geminiBinaryPathOverrideForTesting,
-           fileManager.isExecutableFile(atPath: override)
+           PathList.isLaunchableFile(override, fileManager: fileManager)
         {
             return override
         }
@@ -386,7 +388,7 @@ public enum BinaryLocator {
     {
         // swiftlint:enable function_parameter_count
         // 1) Explicit override
-        if let override = env[overrideKey], fileManager.isExecutableFile(atPath: override) {
+        if let override = env[overrideKey], PathList.isLaunchableFile(override, fileManager: fileManager) {
             return override
         }
 
@@ -415,7 +417,8 @@ public enum BinaryLocator {
         // 4) Well-known installation paths (e.g. Homebrew, cmux.app bundle, ~/.claude/bin).
         // Prefer these before shell probing to avoid running interactive shell init for common installs.
         for candidate in wellKnownPaths
-            where fileManager.isExecutableFile(atPath: candidate) && launchCandidateFilter(candidate, fileManager)
+            where PathList.isLaunchableFile(candidate, fileManager: fileManager)
+            && launchCandidateFilter(candidate, fileManager)
         {
             return candidate
         }

@@ -18,8 +18,9 @@ public struct CodeRabbitCLIProbe: Sendable {
         var commandEnvironment = environment
         commandEnvironment["CODERABBIT_CLI_DISABLE_AUTO_UPDATE"] = "true"
         commandEnvironment["NO_COLOR"] = "1"
-        commandEnvironment["PATH"] = PathBuilder.effectivePATH(
-            purposes: [.tty, .nodeTooling], env: environment, loginPATH: loginPATH)
+        PathList.set(
+            PathBuilder.effectivePATH(purposes: [.tty, .nodeTooling], env: environment, loginPATH: loginPATH),
+            in: &commandEnvironment)
         do {
             let result = try await SubprocessRunner.run(
                 binary: executable,
@@ -38,7 +39,7 @@ public struct CodeRabbitCLIProbe: Sendable {
 
     static func executable(environment: [String: String], loginPATH: [String]?) -> String? {
         if let override = SettingsValue.cleaned(environment["CODERABBIT_CLI_PATH"]) {
-            return FileManager.default.isExecutableFile(atPath: override) ? override : nil
+            return PathList.isLaunchableFile(override, fileManager: .default) ? override : nil
         }
         let home = NSHomeDirectory()
         return BinaryLocator.resolveBinary(

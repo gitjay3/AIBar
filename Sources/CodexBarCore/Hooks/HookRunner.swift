@@ -22,10 +22,19 @@ public enum HookRunner {
     /// process environment may hold provider API keys/tokens, and hooks must never
     /// receive secrets. Only these general-purpose vars pass through, plus the
     /// event's own `CODEXBAR_*` values.
-    private static let forwardedEnvironmentKeys: Set<String> = [
-        "PATH", "HOME", "USER", "LOGNAME", "SHELL",
-        "LANG", "LC_ALL", "LC_CTYPE", "TERM", "TMPDIR",
-    ]
+    private static let forwardedEnvironmentKeys: Set<String> = {
+        #if os(Windows)
+        [
+            "PATH", "SYSTEMROOT", "WINDIR", "USERPROFILE", "TEMP", "TMP", "COMSPEC", "PATHEXT",
+            "HOME", "USER", "LOGNAME", "LANG", "LC_ALL", "LC_CTYPE", "TERM",
+        ]
+        #else
+        [
+            "PATH", "HOME", "USER", "LOGNAME", "SHELL",
+            "LANG", "LC_ALL", "LC_CTYPE", "TERM", "TMPDIR",
+        ]
+        #endif
+    }()
 
     /// Runs a single rule for an event to completion. Throws `SubprocessRunnerError`
     /// on a missing/invalid executable, timeout, or non-zero exit.
@@ -35,7 +44,11 @@ public enum HookRunner {
         event: HookEvent,
         baseEnvironment: [String: String] = ProcessInfo.processInfo.environment) async throws -> SubprocessResult
     {
+        #if os(Windows)
+        var environment = baseEnvironment.filter { Self.forwardedEnvironmentKeys.contains($0.key.uppercased()) }
+        #else
         var environment = baseEnvironment.filter { Self.forwardedEnvironmentKeys.contains($0.key) }
+        #endif
         for (key, value) in event.environmentVariables() {
             environment[key] = value
         }

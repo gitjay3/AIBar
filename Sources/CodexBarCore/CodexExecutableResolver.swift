@@ -24,7 +24,7 @@ func resolveCodexExecutableForRPC(
     }) -> CodexExecutableResolution?
 {
     if let override = environment["CODEX_CLI_PATH"],
-       FileManager.default.isExecutableFile(atPath: override)
+       PathList.isLaunchableFile(override, fileManager: .default)
     {
         // Native overrides can launch directly. Script overrides can depend on a
         // login-shell PATH through `#!/usr/bin/env node` or helper commands.

@@ -3,7 +3,7 @@ import Foundation
 /// Builds a replacement artifact without rewriting unchanged blocks on clone-capable volumes.
 /// Only the private temporary file is modified; the caller still commits by atomic rename.
 final class CostUsageClaudeArtifactWriter {
-    private let descriptor: Int32
+    private var descriptor: Int32
     private var offset: Int64 = 0
     private let usesClone: Bool
     private var comparison = [UInt8](repeating: 0, count: 64 * 1024)
@@ -45,7 +45,11 @@ final class CostUsageClaudeArtifactWriter {
         self.usesClone = cloned
     }
 
-    deinit { close(self.descriptor) }
+    deinit {
+        if self.descriptor >= 0 {
+            close(self.descriptor)
+        }
+    }
 
     /// Returns bytes submitted to writes, including private temporary output.
     func append(_ data: Data) throws -> Int {
@@ -88,5 +92,9 @@ final class CostUsageClaudeArtifactWriter {
     func finish() throws {
         // Clones may contain a longer previous artifact; never retain its old suffix.
         guard ftruncate(self.descriptor, off_t(self.offset)) == 0 else { throw CocoaError(.fileWriteUnknown) }
+        // Close before the caller renames: Windows rejects MoveFileEx on an open CRT descriptor.
+        let fd = self.descriptor
+        self.descriptor = -1
+        guard close(fd) == 0 else { throw CocoaError(.fileWriteUnknown) }
     }
 }

@@ -53,8 +53,8 @@
 
 잡 구성은 다음과 같다.
 
-1. **`build`** (`windows-2025`, `permissions: contents: read, id-token: write, attestations: write`) — 태그 커밋을 checkout하고 태그가 `version.env`와 맞는지 확인한다(별도 검증 잡을 두지 않는다). Swift는 `compnerd/gha-setup-swift`로, Qt는 `jurplel/install-qt-action@v4`(`cache: true`)로 설치한다. `package-desktop.ps1 -QtDir`을 호출하고, ZIP에 `LICENSE`와 서드파티 고지를 넣는다. ZIP은 Windows 내장 `tar.exe`로 만든다. `actions/attest@v4`로 ZIP의 빌드 출처 증명을 만들고, ZIP을 `payload-windows-x64` 아티팩트로 올린다.
-2. **`release`** (`ubuntu-24.04`, `permissions: contents: write`, `dry_run`이면 건너뜀) — 아티팩트를 받아 정식 릴리스 초안을 만든다. `download-artifact`가 업로드 시 기록된 다이제스트를 자동으로 검증하므로 해시 재확인 단계는 두지 않는다. 쓰기 권한은 이 잡에만 둔다.
+1. **`build`** (`windows-2025`, `permissions: contents: read, actions: read`) — 태그 커밋을 checkout하고 태그가 `version.env`와 맞는지 확인한다(별도 검증 잡을 두지 않는다). Swift는 `compnerd/gha-setup-swift`(캐시 꺼짐, 설치 직후 `Get-AuthenticodeSignature`로 Apple Inc. 서명 확인)로, Qt는 `jurplel/install-qt-action@v4`(`cache: true`)로 설치한다. `package-desktop.ps1 -QtDir`을 호출하고, ZIP에 `LICENSE`와 서드파티 고지를 넣는다. ZIP은 Windows 내장 `tar.exe`로 만들고 `payload-windows-x64` 아티팩트로 올린다.
+2. **`release`** (`ubuntu-24.04`, `permissions: contents: write, id-token: write, attestations: write`, `dry_run`이면 건너뜀) — 아티팩트를 받아 `actions/attest@v4`로 ZIP의 빌드 출처 증명을 만들고 정식 릴리스 초안을 생성한다. `download-artifact`가 업로드 시 기록된 다이제스트를 자동으로 검증하므로 해시 재확인 단계는 두지 않는다. 쓰기 권한은 이 잡에만 둔다.
 3. **공개(수동)** — 초안에서 ZIP을 내려받아 해시를 대조하고, Windows Sandbox에서 트레이·CLI를 확인한 뒤 웹에서 공개한다. 공개 전에 저장소 설정에서 release immutability를 켜 둔다.
 
 스크립트 쪽 준비: `package-desktop.ps1`에 Swift 툴체인·런타임 경로 인자(또는 `SDKROOT`/`PATH`에서 탐색), ZIP 생성 단계, `LICENSE`·Qt 고지 복사를 추가한다. 러너에는 Visual Studio 2026과 Windows SDK 10.0.26100이 설치돼 있어, `build.ps1`의 MSVC STL/Clang 버전 우회 플래그가 그대로 통하는지 첫 드라이런에서 확인해야 한다. [러너 이미지 구성](https://github.com/actions/runner-images/blob/main/images/windows/Windows2025-VS2026-Readme.md) · [build.ps1](../Scripts/windows/build.ps1)

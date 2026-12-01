@@ -73,13 +73,15 @@ The repository's default branch is `windows-port`, so the dispatch button exists
 
 ## Behavior differences from Linux
 
-- A plain launch only adds the tray icon. Clicking it opens Quick View as a dropdown anchored to the icon; it hides
+- A plain launch only adds the tray icon. Clicking it opens Quick View anchored to the notification-area corner of the
+  active monitor (consistent whether the icon is pinned on the taskbar or inside the hidden overflow flyout); it hides
   on focus loss unless pinned. `--settings`, `--quick-view` and the other launcher options work as on Linux.
 - Style: FluentWinUI3 (Linux keeps Fusion).
 - Login startup: the current user's `HKCU\...\CurrentVersion\Run` value `AIBar`.
 - Notifications: tray balloon/toast messages instead of the freedesktop service.
-- Sign in / Sign out: opens `codex` or `claude` (`.cmd` npm shims included) in Windows Terminal, or `cmd.exe`
-  when Windows Terminal is missing. The result shows in that provider's settings row.
+- Sign in / Sign out: GitHub Copilot (OAuth device flow) and OpenRouter (loopback OAuth PKCE) sign in through the
+  default browser directly from Settings; `codex`, `claude`, and `gemini` (`.cmd` npm shims included) open in Windows
+  Terminal, or `cmd.exe` when Windows Terminal is missing. Live status and feedback appear in each enabled provider card.
 - The default CLI setting resolves to the `aibar-cli.exe` next to the tray app (and falls back to `codexbar.exe` for legacy configs).
 - IPC: a named pipe `codexbar-desktop-<user name>`; the instance lock lives under `%LOCALAPPDATA%\codexbar-desktop`.
 - The CLI puts itself in a kill-on-close job object, so provider CLIs it starts end with it, including when the
@@ -121,7 +123,7 @@ Only one sandbox runs at a time. Windows 11 24H2 also ships the `wsb` CLI (`wsb 
 
 ## Known gaps
 
-- No installer or signing: the release ZIP is portable and per-user, and SmartScreen warns on first run.
+- No code signing yet: both the per-user Inno Setup installer (`-setup.exe`) and portable ZIP are unsigned, so SmartScreen warns on first run.
 - The Usage & Spend window (`--usage`, `--spending`) is not translated; the Windows tray never opens it.
 - Kimi desktop session discovery, Cursor local app auth (`%APPDATA%\Cursor`), Kiro CLI local state (`%APPDATA%\kiro-cli`),
   and Antigravity local port discovery (`lsof`/`/proc`) are POSIX-only and do not read Windows installs yet.

@@ -893,88 +893,80 @@
         <translation>연결됨</translation>
     </message>
     <message>
-        <source>CLI login</source>
+        <source>OAuth</source>
+        <translation>OAuth 로그인</translation>
+    </message>
+    <message>
+        <source>CLI OAuth</source>
         <translation>CLI 로그인</translation>
     </message>
     <message>
-        <source>API key</source>
-        <translation>API 키</translation>
+        <source>Sign in with GitHub…</source>
+        <translation>GitHub 로그인…</translation>
     </message>
     <message>
-        <source>Cookie</source>
-        <translation>쿠키</translation>
+        <source>Sign in with OpenRouter…</source>
+        <translation>OpenRouter 로그인…</translation>
     </message>
     <message>
-        <source>Saved. Refreshing usage…</source>
-        <translation>저장했습니다. 사용량을 새로 고치는 중…</translation>
+        <source>Starting sign-in…</source>
+        <translation>로그인 준비 중…</translation>
     </message>
     <message>
-        <source>Couldn&apos;t save credential.</source>
-        <translation>인증 정보를 저장하지 못했습니다.</translation>
+        <source>Enter this code in your browser to finish signing in.</source>
+        <translation>브라우저에서 아래 코드를 입력해 로그인을 완료하세요.</translation>
     </message>
     <message>
-        <source>Removed saved credential.</source>
-        <translation>저장된 인증 정보를 삭제했습니다.</translation>
+        <source>Continue signing in in your browser.</source>
+        <translation>브라우저에서 로그인을 계속 진행하세요.</translation>
     </message>
     <message>
-        <source>Couldn&apos;t remove credential.</source>
-        <translation>인증 정보를 삭제하지 못했습니다.</translation>
+        <source>Signed in. Refreshing usage…</source>
+        <translation>로그인되었습니다. 사용량을 새로 고치는 중…</translation>
     </message>
     <message>
-        <source>Enter a value before saving.</source>
-        <translation>저장할 값을 입력하세요.</translation>
+        <source>Signed out.</source>
+        <translation>로그아웃되었습니다.</translation>
     </message>
     <message>
-        <source>API key saved</source>
-        <translation>API 키 저장됨</translation>
+        <source>Sign-in cancelled.</source>
+        <translation>로그인이 취소되었습니다.</translation>
     </message>
     <message>
-        <source>Cookie saved</source>
-        <translation>쿠키 저장됨</translation>
+        <source>Sign-in did not complete. Please try again.</source>
+        <translation>로그인이 완료되지 않았습니다. 다시 시도하세요.</translation>
     </message>
     <message>
-        <source>Hide cookie</source>
-        <translation>쿠키 숨기기</translation>
+        <source>Couldn&apos;t sign out.</source>
+        <translation>로그아웃하지 못했습니다.</translation>
     </message>
     <message>
-        <source>Manual cookie…</source>
-        <translation>수동 쿠키…</translation>
+        <source>Account linked</source>
+        <translation>계정 연결됨</translation>
     </message>
     <message>
-        <source>API key saved (enter new key to replace)</source>
-        <translation>API 키 저장됨 (새 키 입력 시 교체)</translation>
+        <source>Open browser</source>
+        <translation>브라우저 열기</translation>
     </message>
     <message>
-        <source>Enter API key</source>
-        <translation>API 키 입력</translation>
+        <source>Copy code</source>
+        <translation>코드 복사</translation>
     </message>
     <message>
-        <source>Save</source>
-        <translation>저장</translation>
+        <source>Connect via provider CLI or environment variable (%1).</source>
+        <translation>공급자 CLI 또는 환경 변수(%1)로 연결하세요.</translation>
+    </message>
+    <message>
+        <source>Connect via this provider&apos;s CLI or local configuration.</source>
+        <translation>이 공급자의 CLI 또는 로컬 설정으로 연결하세요.</translation>
+    </message>
+    <message>
+        <source>This removes the connected OpenRouter account from this computer.</source>
+        <translation>이 컴퓨터에 연결된 OpenRouter 계정을 해제합니다.</translation>
     </message>
     <message>
         <source>Clear</source>
         <translation>삭제</translation>
-    </message>
-    <message>
-        <source>Cookie saved (paste to replace)</source>
-        <translation>쿠키 저장됨 (붙여넣기 시 교체)</translation>
-    </message>
-    <message>
-        <source>Paste Cookie header</source>
-        <translation>Cookie 헤더 붙여넣기</translation>
-    </message>
-    <message>
-        <source>Env: %1</source>
-        <translation>환경 변수: %1</translation>
-    </message>
-    <message>
-        <source>Check connection</source>
-        <translation>연결 확인</translation>
-    </message>
-    <message>
-        <source>Refresh usage now to verify signed-in providers.</source>
-        <translation>사용량을 지금 새로 고쳐 로그인된 공급자 연결을 확인합니다.</translation>
     </message>
     <message>
         <source>Refreshing…</source>

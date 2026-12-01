@@ -55,14 +55,20 @@ ApplicationWindow {
     }
     // Enabled providers first, in display order.
     readonly property var enabledProviderRows: enabledProviders.map(function(id) { return providerMeta(id); })
-    // Inactive providers filtered by the search query.
+    // Inactive providers filtered by the search query, with OAuth/sign-in providers surfaced first.
     readonly property var availableProviderRows: {
         var query = providerSearch.trim().toLowerCase();
-        return (desktop.providers || []).filter(function(p) {
+        var filtered = (desktop.providers || []).filter(function(p) {
             if (enabledProviders.indexOf(p.provider) >= 0) return false;
             if (!query) return true;
             return p.provider.toLowerCase().indexOf(query) >= 0 ||
                 String(p.displayName || "").toLowerCase().indexOf(query) >= 0;
+        });
+        var priority = {codex: 0, claude: 1, copilot: 2, openrouter: 3, gemini: 4};
+        return filtered.slice().sort(function(a, b) {
+            var pa = priority[a.provider] !== undefined ? priority[a.provider] : 99;
+            var pb = priority[b.provider] !== undefined ? priority[b.provider] : 99;
+            return pa - pb;
         });
     }
     function providerEntry(id) {
@@ -76,16 +82,25 @@ ApplicationWindow {
         var map = desktop.savedCredentials || {};
         return map[id] || {hasApiKey: false, hasCookie: false, hasTokenAccounts: false};
     }
-    function supportsCliLogin(id) {
-        return id === "codex" || id === "claude" || id === "copilot" || id === "gemini";
+    function isBrowserOAuth(id) {
+        return id === "copilot" || id === "openrouter";
     }
-    function supportsCliLogout(id) {
-        return id === "codex" || id === "claude";
+    function supportsSignIn(id) {
+        return id === "codex" || id === "claude" || id === "copilot" || id === "openrouter" || id === "gemini";
+    }
+    function supportsSignOut(id) {
+        return id === "codex" || id === "claude" || id === "openrouter";
+    }
+    function signInButtonLabel(id) {
+        if (id === "copilot") return qsTr("Sign in with GitHub…");
+        if (id === "openrouter") return qsTr("Sign in with OpenRouter…");
+        return qsTr("Sign in…");
     }
     function providerCliName(id) {
         if (id === "codex") return "Codex CLI";
         if (id === "claude") return "Claude Code";
         if (id === "copilot") return "GitHub Copilot";
+        if (id === "openrouter") return "OpenRouter";
         if (id === "gemini") return "Gemini CLI";
         return Usage.providerName(id);
     }
@@ -105,11 +120,9 @@ ApplicationWindow {
         return {state: "ok", text: parts.join(" · ")};
     }
     function authSummary(meta) {
-        var tags = [];
-        if (supportsCliLogin(meta.provider)) tags.push(qsTr("CLI login"));
-        if (meta.supportsApiKey) tags.push(qsTr("API key"));
-        if (meta.supportsCookie) tags.push(qsTr("Cookie"));
-        return tags.join(" · ");
+        if (isBrowserOAuth(meta.provider)) return qsTr("OAuth");
+        if (supportsSignIn(meta.provider)) return qsTr("CLI OAuth");
+        return "";
     }
     function setProviderEnabled(id, on) {
         var list = enabledProviders.filter(function(p) { return p !== id; });
@@ -124,7 +137,7 @@ ApplicationWindow {
         saveProviders(list);
     }
 
-    // Feedback for the last sign-in/out or credential save started from a provider's row.
+    // Feedback for the last OAuth or CLI sign-in/out started from a provider's card.
     function accountState(provider) {
         return (desktop.accountStatus || {})[provider] || null;
     }
@@ -136,23 +149,30 @@ ApplicationWindow {
             return state.action === "logout"
                 ? qsTr("Continue signing out in the terminal window.")
                 : qsTr("Continue signing in in the terminal window.");
+        case "pending": return qsTr("Starting sign-in…");
+        case "deviceCode": return qsTr("Enter this code in your browser to finish signing in.");
+        case "oauthPending": return qsTr("Continue signing in in your browser.");
+        case "authorized": return qsTr("Signed in. Refreshing usage…");
+        case "signedOut": return qsTr("Signed out.");
+        case "cancelled": return qsTr("Sign-in cancelled.");
         case "missingCli": return qsTr("Couldn't find %1. Install it, then try again.").arg(cliName);
         case "missingTerminal": return qsTr("Install xdg-terminal-exec to open the sign-in terminal.");
-        case "saved": return qsTr("Saved. Refreshing usage…");
-        case "saveFailed": return qsTr("Couldn't save credential.");
-        case "cleared": return qsTr("Removed saved credential.");
-        case "clearFailed": return qsTr("Couldn't remove credential.");
-        case "emptyInput": return qsTr("Enter a value before saving.");
+        case "oauthFailed": return qsTr("Sign-in did not complete. Please try again.");
+        case "signOutFailed": return qsTr("Couldn't sign out.");
         default: return qsTr("Couldn't open the sign-in terminal.");
         }
     }
     function accountFailed(provider) {
         const state = accountState(provider);
-        return !!state && ["started", "saved", "cleared"].indexOf(state.result) < 0;
+        return !!state && ["started", "pending", "deviceCode", "oauthPending", "authorized", "signedOut", "cancelled"].indexOf(state.result) < 0;
     }
     function accountSucceeded(provider) {
         const state = accountState(provider);
-        return !!state && (state.result === "saved" || state.result === "cleared");
+        return !!state && (state.result === "authorized" || state.result === "signedOut");
+    }
+    function accountInProgress(provider) {
+        const state = accountState(provider);
+        return !!state && (state.result === "pending" || state.result === "deviceCode" || state.result === "oauthPending");
     }
 
     onClosing: function(event) { event.accepted = false; hide(); }
@@ -346,10 +366,10 @@ ApplicationWindow {
                             readonly property var meta: window.providerMeta(providerId)
                             readonly property var conn: window.connectionInfo(providerId)
                             readonly property var cred: window.savedCredential(providerId)
-                            readonly property bool hasCliLogin: window.supportsCliLogin(providerId)
-                            readonly property bool hasCliLogout: window.supportsCliLogout(providerId)
-                            readonly property bool showCookieInline: !!meta.supportsCookie && !hasCliLogin && !meta.supportsApiKey
-                            property bool cookieExpanded: false
+                            readonly property var oauthState: window.accountState(providerId)
+                            readonly property bool hasSignIn: window.supportsSignIn(providerId)
+                            readonly property bool hasSignOut: window.supportsSignOut(providerId)
+                            readonly property bool inProgress: window.accountInProgress(providerId)
                             readonly property string title: displayName
                             readonly property string description: onlyShown
                                 ? qsTr("Always shown: at least one provider stays on")
@@ -463,108 +483,71 @@ ApplicationWindow {
                                         textFormat: Text.PlainText
                                     }
                                     Label {
-                                        visible: !!activeRow.cred.hasApiKey
-                                        text: qsTr("API key saved")
-                                        color: window.okColor
-                                        font.pixelSize: 11
-                                    }
-                                    Label {
-                                        visible: !!activeRow.cred.hasCookie
-                                        text: qsTr("Cookie saved")
+                                        visible: !!activeRow.cred.hasTokenAccounts || !!activeRow.cred.hasApiKey
+                                        text: qsTr("Account linked")
                                         color: window.okColor
                                         font.pixelSize: 11
                                     }
                                 }
 
-                                // CLI sign-in / sign-out buttons + optional manual cookie toggle
+                                // OAuth / CLI sign-in and sign-out controls (no manual paste inputs)
                                 Flow {
-                                    visible: activeRow.hasCliLogin || (!!activeRow.meta.supportsCookie && !activeRow.showCookieInline)
+                                    visible: activeRow.hasSignIn
                                     Layout.fillWidth: true
                                     spacing: 8
                                     Button {
-                                        visible: activeRow.hasCliLogin
-                                        text: qsTr("Sign in…")
+                                        text: window.signInButtonLabel(activeRow.providerId)
+                                        enabled: !activeRow.inProgress
                                         onClicked: desktop.accountAction(activeRow.providerId, "login")
                                     }
                                     Button {
-                                        visible: activeRow.hasCliLogout
+                                        visible: activeRow.hasSignOut && !activeRow.inProgress &&
+                                            (activeRow.providerId !== "openrouter" || !!activeRow.cred.hasApiKey)
                                         text: qsTr("Sign out…")
                                         onClicked: { signOut.provider = activeRow.providerId; signOut.open(); }
                                     }
                                     Button {
-                                        visible: !!activeRow.meta.supportsCookie && !activeRow.showCookieInline
-                                        text: activeRow.cookieExpanded ? qsTr("Hide cookie") : qsTr("Manual cookie…")
-                                        onClicked: activeRow.cookieExpanded = !activeRow.cookieExpanded
+                                        visible: activeRow.inProgress && !!activeRow.oauthState && !!activeRow.oauthState.verificationUri
+                                        text: qsTr("Open browser")
+                                        onClicked: desktop.openExternalUrl(activeRow.oauthState.verificationUri)
+                                    }
+                                    Button {
+                                        visible: activeRow.inProgress
+                                        text: qsTr("Cancel")
+                                        onClicked: desktop.cancelAccountAction(activeRow.providerId)
                                     }
                                 }
 
-                                // Inline API key input for providers supporting config API keys
-                                RowLayout {
-                                    visible: !!activeRow.meta.supportsApiKey
+                                // In-app OAuth device code banner (e.g. GitHub Copilot)
+                                Rectangle {
+                                    visible: !!activeRow.oauthState && activeRow.oauthState.result === "deviceCode" && !!activeRow.oauthState.userCode
                                     Layout.fillWidth: true
-                                    spacing: 6
-                                    TextField {
-                                        id: apiKeyInput
-                                        Layout.fillWidth: true
-                                        echoMode: TextInput.Password
-                                        selectByMouse: true
-                                        placeholderText: activeRow.cred.hasApiKey
-                                            ? qsTr("API key saved (enter new key to replace)")
-                                            : qsTr("Enter API key")
-                                        onAccepted: if (text.trim() !== "") {
-                                            desktop.saveProviderCredential(activeRow.providerId, "apiKey", text);
-                                            text = "";
+                                    implicitHeight: deviceCodeRow.implicitHeight + 16
+                                    radius: 6
+                                    color: window.cardColor
+                                    border.color: window.dividerColor
+                                    RowLayout {
+                                        id: deviceCodeRow
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 12; anchors.rightMargin: 10
+                                        anchors.topMargin: 8; anchors.bottomMargin: 8
+                                        spacing: 10
+                                        Label {
+                                            text: activeRow.oauthState ? (activeRow.oauthState.userCode || "") : ""
+                                            font.family: "Consolas"
+                                            font.pixelSize: 16
+                                            font.weight: Font.Bold
+                                            Layout.fillWidth: true
+                                            textFormat: Text.PlainText
                                         }
-                                    }
-                                    Button {
-                                        text: qsTr("Save")
-                                        enabled: apiKeyInput.text.trim() !== ""
-                                        onClicked: {
-                                            desktop.saveProviderCredential(activeRow.providerId, "apiKey", apiKeyInput.text);
-                                            apiKeyInput.text = "";
+                                        Button {
+                                            text: qsTr("Copy code")
+                                            onClicked: desktop.copyText(activeRow.oauthState.userCode)
                                         }
-                                    }
-                                    Button {
-                                        visible: !!activeRow.cred.hasApiKey
-                                        text: qsTr("Clear")
-                                        onClicked: desktop.clearProviderCredential(activeRow.providerId, "apiKey")
                                     }
                                 }
 
-                                // Inline or expanded manual Cookie input
-                                RowLayout {
-                                    visible: !!activeRow.meta.supportsCookie && (activeRow.showCookieInline || activeRow.cookieExpanded)
-                                    Layout.fillWidth: true
-                                    spacing: 6
-                                    TextField {
-                                        id: cookieInput
-                                        Layout.fillWidth: true
-                                        echoMode: TextInput.Password
-                                        selectByMouse: true
-                                        placeholderText: activeRow.cred.hasCookie
-                                            ? qsTr("Cookie saved (paste to replace)")
-                                            : qsTr("Paste Cookie header")
-                                        onAccepted: if (text.trim() !== "") {
-                                            desktop.saveProviderCredential(activeRow.providerId, "cookie", text);
-                                            text = "";
-                                        }
-                                    }
-                                    Button {
-                                        text: qsTr("Save")
-                                        enabled: cookieInput.text.trim() !== ""
-                                        onClicked: {
-                                            desktop.saveProviderCredential(activeRow.providerId, "cookie", cookieInput.text);
-                                            cookieInput.text = "";
-                                        }
-                                    }
-                                    Button {
-                                        visible: !!activeRow.cred.hasCookie
-                                        text: qsTr("Clear")
-                                        onClicked: desktop.clearProviderCredential(activeRow.providerId, "cookie")
-                                    }
-                                }
-
-                                // Action feedback (sign-in started, missing CLI, credential saved/failed)
+                                // Action feedback (OAuth waiting, sign-in started, missing CLI, authorized/failed)
                                 Label {
                                     visible: activeRow.feedbackText !== ""
                                     text: activeRow.feedbackText
@@ -575,16 +558,12 @@ ApplicationWindow {
                                     textFormat: Text.PlainText
                                 }
 
-                                // Setup / environment variable hint when available
+                                // Clean non-paste guidance for providers without interactive OAuth/CLI sign-in
                                 Label {
-                                    visible: text !== ""
-                                    text: {
-                                        var parts = [];
-                                        if (activeRow.meta.setupHint) parts.push(activeRow.meta.setupHint);
-                                        if (activeRow.meta.envVars && activeRow.meta.envVars.length)
-                                            parts.push(qsTr("Env: %1").arg(activeRow.meta.envVars.join(", ")));
-                                        return parts.join(" · ");
-                                    }
+                                    visible: !activeRow.hasSignIn
+                                    text: activeRow.meta.envVars && activeRow.meta.envVars.length
+                                        ? qsTr("Connect via provider CLI or environment variable (%1).").arg(activeRow.meta.envVars.join(", "))
+                                        : qsTr("Connect via this provider's CLI or local configuration.")
                                     color: window.secondaryText
                                     font.pixelSize: 11
                                     wrapMode: Text.Wrap
@@ -832,7 +811,12 @@ ApplicationWindow {
             Button { text: qsTr("Cancel"); DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
             Button { text: qsTr("Sign Out"); DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole }
         }
-        Label { text: qsTr("This signs out the provider CLI on this computer."); wrapMode: Text.Wrap; width: signOut.availableWidth }
+        Label {
+            text: signOut.provider === "openrouter"
+                ? qsTr("This removes the connected OpenRouter account from this computer.")
+                : qsTr("This signs out the provider CLI on this computer.")
+            wrapMode: Text.Wrap; width: signOut.availableWidth
+        }
         onAccepted: desktop.accountAction(provider, "logout")
     }
 

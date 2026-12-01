@@ -19,42 +19,34 @@ TestCase {
         property var accountStatus: ({})
         property var savedCredentials: ({})
         property string accountResult: "missingCli"
-        property var savedCalls: []
+        property string copiedText: ""
+        property string openedUrl: ""
+        property string cancelledProvider: ""
 
         function accountAction(provider, action) {
             var status = Object.assign({}, accountStatus);
-            status[provider] = {action: action, result: accountResult};
-            accountStatus = status;
-            return accountResult === "started";
-        }
-
-        function saveProviderCredential(provider, kind, value) {
-            savedCalls = savedCalls.concat([{provider: provider, kind: kind, value: value}]);
-            var creds = Object.assign({}, savedCredentials);
-            var existing = Object.assign({hasApiKey: false, hasCookie: false}, creds[provider] || {});
-            if (kind === "apiKey") existing.hasApiKey = true;
-            if (kind === "cookie") existing.hasCookie = true;
-            creds[provider] = existing;
-            savedCredentials = creds;
-            var status = Object.assign({}, accountStatus);
-            status[provider] = {action: kind, result: "saved"};
+            if (provider === "copilot" && action === "login") {
+                status[provider] = {action: action, result: "deviceCode", userCode: "ABCD-1234",
+                    verificationUri: "https://github.com/login/device"};
+            } else if (provider === "openrouter" && action === "login") {
+                status[provider] = {action: action, result: "oauthPending",
+                    verificationUri: "https://openrouter.ai/auth?code_challenge=test"};
+            } else {
+                status[provider] = {action: action, result: accountResult};
+            }
             accountStatus = status;
             return true;
         }
 
-        function clearProviderCredential(provider, kind) {
-            var creds = Object.assign({}, savedCredentials);
-            var existing = Object.assign({hasApiKey: false, hasCookie: false}, creds[provider] || {});
-            if (kind === "apiKey") existing.hasApiKey = false;
-            if (kind === "cookie") existing.hasCookie = false;
-            creds[provider] = existing;
-            savedCredentials = creds;
+        function cancelAccountAction(provider) {
+            cancelledProvider = provider;
             var status = Object.assign({}, accountStatus);
-            status[provider] = {action: kind, result: "cleared"};
+            status[provider] = {action: "login", result: "cancelled"};
             accountStatus = status;
-            return true;
         }
 
+        function copyText(text) { copiedText = text; }
+        function openExternalUrl(url) { openedUrl = url; }
         function refresh() {}
 
         function saveSettings(changes) {
@@ -71,14 +63,18 @@ TestCase {
             notifyThreshold: 10, executable: ""};
         desktop.providers = [
             {provider: "codex", displayName: "Codex", supportsApiKey: false, supportsCookie: true, envVars: [], sourceModes: ["auto", "cli"], setupHint: ""},
+            {provider: "openai", displayName: "OpenAI", supportsApiKey: true, supportsCookie: false, envVars: ["OPENAI_ADMIN_KEY"], sourceModes: ["auto", "api"], setupHint: ""},
             {provider: "claude", displayName: "Claude", supportsApiKey: false, supportsCookie: true, envVars: [], sourceModes: ["auto", "cli"], setupHint: ""},
-            {provider: "openai", displayName: "OpenAI", supportsApiKey: true, supportsCookie: false, envVars: ["OPENAI_ADMIN_KEY"], sourceModes: ["auto", "api"], setupHint: "Use an Admin API key."}
+            {provider: "copilot", displayName: "GitHub Copilot", supportsApiKey: false, supportsCookie: false, envVars: [], sourceModes: ["auto", "oauth"], setupHint: ""},
+            {provider: "openrouter", displayName: "OpenRouter", supportsApiKey: true, supportsCookie: false, envVars: [], sourceModes: ["auto", "api"], setupHint: ""}
         ];
         desktop.entries = [];
         desktop.busy = false;
         desktop.accountStatus = {};
         desktop.savedCredentials = {};
-        desktop.savedCalls = [];
+        desktop.copiedText = "";
+        desktop.openedUrl = "";
+        desktop.cancelledProvider = "";
         desktop.accountResult = "missingCli";
     }
 
@@ -221,28 +217,49 @@ TestCase {
         compare(codex.descriptionColor, view.secondaryText);
     }
 
-    function test_enabledProviderShowsConnectionStatusAndApiKeyControls() {
-        desktop.settings = Object.assign({}, desktop.settings, {provider: "openai", providerOrder: []});
-        desktop.entries = [{provider: "openai", failed: false, plan: "Org", accountLabel: "", source: "api", windows: []}];
+    function test_oauthDeviceFlowAndPkceSignInWithoutPasteInputs() {
+        desktop.settings = Object.assign({}, desktop.settings, {provider: "custom", providerOrder: ["copilot", "openrouter"]});
+        desktop.entries = [{provider: "copilot", failed: false, plan: "Pro", accountLabel: "", source: "oauth", windows: []}];
         var view = createTemporaryObject(settingsComponent, testCase, {visible: true, pane: 1});
         verify(view);
-        var openai = providerRow(view.contentItem, "openai");
-        verify(openai);
-        compare(openai.conn.state, "ok");
-        verify(openai.conn.text.indexOf("Connected") >= 0);
+        var copilot = providerRow(view.contentItem, "copilot");
+        var openrouter = providerRow(view.contentItem, "openrouter");
+        verify(copilot && openrouter);
+        // No raw paste inputs in active provider cards.
+        compare(firstTextField(copilot), null);
+        compare(firstTextField(openrouter), null);
+        compare(copilot.conn.state, "ok");
+        verify(copilot.conn.text.indexOf("Connected") >= 0);
 
-        var field = firstTextField(openai);
-        var saveBtn = buttonByText(openai, "Save");
-        verify(field && saveBtn);
-        field.text = "sk-test-123";
-        saveBtn.clicked();
-        compare(desktop.savedCalls.length, 1);
-        compare(desktop.savedCalls[0].provider, "openai");
-        compare(desktop.savedCalls[0].kind, "apiKey");
-        compare(desktop.savedCalls[0].value, "sk-test-123");
-        verify(desktop.savedCredentials.openai.hasApiKey);
-        compare(openai.feedbackText, "Saved. Refreshing usage…");
-        compare(openai.descriptionColor, view.okColor);
+        var ghBtn = buttonByText(copilot, "Sign in with GitHub…");
+        verify(ghBtn);
+        ghBtn.clicked();
+        var copyBtn = buttonByText(copilot, "Copy code");
+        var openBtn = buttonByText(copilot, "Open browser");
+        var cancelBtn = buttonByText(copilot, "Cancel");
+        verify(copyBtn && openBtn && cancelBtn);
+        copyBtn.clicked();
+        compare(desktop.copiedText, "ABCD-1234");
+        openBtn.clicked();
+        compare(desktop.openedUrl, "https://github.com/login/device");
+        cancelBtn.clicked();
+        compare(desktop.cancelledProvider, "copilot");
+        compare(copilot.feedbackText, "Sign-in cancelled.");
+
+        var orBtn = buttonByText(openrouter, "Sign in with OpenRouter…");
+        verify(orBtn);
+        orBtn.clicked();
+        compare(openrouter.feedbackText, "Continue signing in in your browser.");
+        verify(buttonByText(openrouter, "Open browser"));
+    }
+
+    function test_oauthProvidersSortBeforeOtherInactiveProviders() {
+        var view = createTemporaryObject(settingsComponent, testCase, {visible: true, pane: 1});
+        verify(view);
+        compare(view.availableProviderRows[0].provider, "claude");
+        compare(view.availableProviderRows[1].provider, "copilot");
+        compare(view.availableProviderRows[2].provider, "openrouter");
+        compare(view.availableProviderRows[3].provider, "openai");
     }
 
     function test_providerSearchFiltersInactiveProviders() {

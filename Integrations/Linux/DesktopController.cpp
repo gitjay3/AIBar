@@ -4,6 +4,7 @@
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDateTime>
+#include <QDesktopServices>
 #ifndef Q_OS_WIN
 #include <QDBusConnection>
 #include <QDBusMessage>
@@ -12,15 +13,22 @@
 #include <QDir>
 #include <QFile>
 #include <QGuiApplication>
+#include <QHostAddress>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QLocalSocket>
+#include <QNetworkReply>
+#include <QNetworkRequest>
+#include <QRandomGenerator>
 #include <QRegularExpression>
 #include <QPainterPath>
 #include <QScreen>
 #include <QSaveFile>
 #include <QSettings>
 #include <QStandardPaths>
+#include <QTcpSocket>
+#include <QUrl>
+#include <QUrlQuery>
 #include <QUuid>
 #include <algorithm>
 #include <memory>
@@ -74,8 +82,9 @@ DesktopController::DesktopController(const QString &cliOverride, QObject *parent
 }
 
 DesktopController::~DesktopController() {
-    m_usage.disconnect(this); m_cost.disconnect(this); m_catalog.disconnect(this); m_creds.disconnect(this);
-    stop(m_usage); stop(m_cost); stop(m_catalog); stop(m_creds);
+    m_usage.disconnect(this); m_cost.disconnect(this); m_catalog.disconnect(this); m_creds.disconnect(this); m_copilotAuth.disconnect(this);
+    stop(m_usage); stop(m_cost); stop(m_catalog); stop(m_creds); stop(m_copilotAuth);
+    stopOpenRouterOAuth();
 }
 
 void DesktopController::fitQuickView(QWindow *window, bool compact) {
@@ -561,9 +570,10 @@ void DesktopController::loadProviders() {
             if (!QRegularExpression("^[a-z0-9-]{1,80}$").match(id).hasMatch() || name.isEmpty()) continue;
             const auto auth = row.value("authentication").toObject();
             QStringList envVars, sourceModes;
+            const QRegularExpression authEnvPattern("KEY|TOKEN|COOKIE|SECRET|AUTH", QRegularExpression::CaseInsensitiveOption);
             for (const auto &entry : auth.value("environmentVariables").toArray()) {
                 const auto v = entry.toString().trimmed();
-                if (!v.isEmpty() && envVars.size() < 4) envVars.append(v);
+                if (!v.isEmpty() && authEnvPattern.match(v).hasMatch() && envVars.size() < 2) envVars.append(v);
             }
             for (const auto &entry : auth.value("sourceModes").toArray()) {
                 const auto v = entry.toString().trimmed();
@@ -694,24 +704,33 @@ bool DesktopController::setAccountStatus(const QString &provider, const QString 
     return result == "started";
 }
 
-// Results are reported per provider so the settings row that started the action can show them in place.
+void DesktopController::copyText(const QString &text) {
+    if (!text.isEmpty()) QGuiApplication::clipboard()->setText(text);
+}
+
+void DesktopController::openExternalUrl(const QString &url) {
+    const QUrl parsed(url.trimmed());
+    if (parsed.isValid() && parsed.scheme() == QStringLiteral("https"))
+        QDesktopServices::openUrl(parsed);
+}
+
+// Results are reported per provider so the settings card that started the action can show them in place.
 bool DesktopController::accountAction(const QString &provider, const QString &action) {
-    const bool validLogin = action == "login" && QStringList{"codex", "claude", "copilot", "gemini"}.contains(provider);
+    if (provider == "copilot" && action == "login") return startCopilotOAuth();
+    if (provider == "openrouter" && action == "login") return startOpenRouterOAuth();
+    if (provider == "openrouter" && action == "logout") return clearOpenRouterKey();
+
+    const bool validLogin = action == "login" && QStringList{"codex", "claude", "gemini"}.contains(provider);
     const bool validLogout = action == "logout" && QStringList{"codex", "claude"}.contains(provider);
     if (!validLogin && !validLogout) return false;
 #ifdef Q_OS_WIN
-    QStringList command{"/k"};
-    if (provider == "copilot") {
-        command << QDir::toNativeSeparators(cliExecutable()) << "config" << "login" << "--provider" << "copilot";
-    } else {
-        // npm installs provider CLIs as .cmd shims, which only cmd.exe can run.
-        auto cli = QStandardPaths::findExecutable(provider);
-        if (cli.isEmpty()) cli = QStandardPaths::findExecutable(provider + ".cmd");
-        if (cli.isEmpty()) return setAccountStatus(provider, action, "missingCli");
-        command << QDir::toNativeSeparators(cli);
-        if (provider == "claude") command << "auth" << action;
-        else if (provider == "codex") command << action;
-    }
+    // npm installs provider CLIs as .cmd shims, which only cmd.exe can run.
+    auto cli = QStandardPaths::findExecutable(provider);
+    if (cli.isEmpty()) cli = QStandardPaths::findExecutable(provider + ".cmd");
+    if (cli.isEmpty()) return setAccountStatus(provider, action, "missingCli");
+    QStringList command{"/k", QDir::toNativeSeparators(cli)};
+    if (provider == "claude") command << "auth" << action;
+    else if (provider == "codex") command << action;
     // Windows Terminal opens a visible tab; a GUI app's plain cmd.exe child would get no console window.
     const auto terminal = QStandardPaths::findExecutable("wt");
     const bool started = terminal.isEmpty()
@@ -720,87 +739,284 @@ bool DesktopController::accountAction(const QString &provider, const QString &ac
     return setAccountStatus(provider, action, started ? "started" : "launchFailed");
 #else
     const auto terminal = QStandardPaths::findExecutable("xdg-terminal-exec");
-    QStringList arguments{"--hold", "--"};
-    if (provider == "copilot") {
-        arguments << cliExecutable() << "config" << "login" << "--provider" << "copilot";
-    } else {
-        const auto cli = QStandardPaths::findExecutable(provider);
-        if (cli.isEmpty()) return setAccountStatus(provider, action, "missingCli");
-        arguments << cli;
-        if (provider == "claude") arguments << "auth" << action;
-        else if (provider == "codex") arguments << action;
-    }
+    const auto cli = QStandardPaths::findExecutable(provider);
+    if (cli.isEmpty()) return setAccountStatus(provider, action, "missingCli");
     if (terminal.isEmpty()) return setAccountStatus(provider, action, "missingTerminal");
+    QStringList arguments{"--hold", "--", cli};
+    if (provider == "claude") arguments << "auth" << action;
+    else if (provider == "codex") arguments << action;
     return setAccountStatus(provider, action, QProcess::startDetached(terminal, arguments) ? "started" : "launchFailed");
 #endif
 }
 
-bool DesktopController::saveProviderCredential(const QString &provider, const QString &kind, const QString &value) {
-    if (!QRegularExpression("^[a-z0-9-]{1,80}$").match(provider).hasMatch()) return false;
-    if (kind != "apiKey" && kind != "cookie") return false;
-    const auto trimmed = value.trimmed();
-    if (trimmed.isEmpty()) return setAccountStatus(provider, kind, "emptyInput");
-    auto *proc = new QProcess(this);
-    const QString subcommand = kind == "apiKey" ? QStringLiteral("set-api-key") : QStringLiteral("set-cookie");
-    auto *deadline = new QTimer(proc);
+void DesktopController::cancelAccountAction(const QString &provider) {
+    if (provider == "copilot") {
+        m_copilotAuth.disconnect(this);
+        stop(m_copilotAuth);
+        setAccountStatus("copilot", "login", "cancelled");
+    } else if (provider == "openrouter") {
+        stopOpenRouterOAuth();
+        setAccountStatus("openrouter", "login", "cancelled");
+    }
+}
+
+bool DesktopController::startCopilotOAuth() {
+    m_copilotAuth.disconnect(this);
+    stop(m_copilotAuth);
+    setAccountStatus("copilot", "login", "pending");
+
+    auto buffer = std::make_shared<QByteArray>();
+    auto settled = std::make_shared<bool>(false);
+    auto *deadline = new QTimer(&m_copilotAuth);
     deadline->setSingleShot(true);
-    connect(deadline, &QTimer::timeout, proc, [proc] { stop(*proc); });
-    connect(proc, &QProcess::finished, this, [this, proc, deadline, provider, kind](int code, QProcess::ExitStatus status) {
-        deadline->stop();
-        const bool ok = code == 0 && status == QProcess::NormalExit;
-        setAccountStatus(provider, kind, ok ? "saved" : "saveFailed");
-        if (ok) {
+    connect(deadline, &QTimer::timeout, &m_copilotAuth, [this, settled] {
+        if (*settled) return;
+        *settled = true;
+        stop(m_copilotAuth);
+        setAccountStatus("copilot", "login", "oauthFailed");
+    });
+
+    auto handleLine = [this, settled, deadline](const QByteArray &line) {
+        const auto trimmed = line.trimmed();
+        if (trimmed.isEmpty()) return;
+        const auto doc = QJsonDocument::fromJson(trimmed);
+        if (!doc.isObject()) return;
+        const auto obj = doc.object();
+        const auto status = obj.value("status").toString();
+        if (status == "authorization_pending") {
+            const auto uri = obj.value("verificationURI").toString().trimmed();
+            const auto code = obj.value("userCode").toString().trimmed();
+            if (code.isEmpty()) return;
+            QVariantMap state{{"action", "login"}, {"result", "deviceCode"}, {"userCode", code}};
+            if (QUrl(uri).scheme() == QStringLiteral("https")) {
+                state["verificationUri"] = uri;
+                QDesktopServices::openUrl(QUrl(uri));
+            }
+            m_accountStatus["copilot"] = state;
+            emit accountStatusChanged();
+        } else if (status == "authorized") {
+            *settled = true;
+            deadline->stop();
+            setAccountStatus("copilot", "login", "authorized");
             loadSavedCredentials();
             refresh();
+        } else if (status == "failed") {
+            *settled = true;
+            deadline->stop();
+            setAccountStatus("copilot", "login", "oauthFailed");
         }
-        proc->deleteLater();
+    };
+
+    connect(&m_copilotAuth, &QProcess::readyReadStandardOutput, this, [this, buffer, handleLine] {
+        buffer->append(m_copilotAuth.readAllStandardOutput());
+        int newline = buffer->indexOf('\n');
+        while (newline >= 0) {
+            const auto line = buffer->left(newline);
+            buffer->remove(0, newline + 1);
+            handleLine(line);
+            newline = buffer->indexOf('\n');
+        }
     });
-    connect(proc, &QProcess::errorOccurred, this, [this, proc, deadline, provider, kind](QProcess::ProcessError error) {
-        if (error != QProcess::FailedToStart) return;
+    connect(&m_copilotAuth, &QProcess::readyReadStandardError, this, [this] { m_copilotAuth.readAllStandardError(); });
+    connect(&m_copilotAuth, &QProcess::finished, this, [this, buffer, settled, deadline, handleLine](int code, QProcess::ExitStatus status) {
         deadline->stop();
-        setAccountStatus(provider, kind, "saveFailed");
-        proc->deleteLater();
+        if (!buffer->isEmpty()) {
+            handleLine(*buffer);
+            buffer->clear();
+        }
+        if (!*settled) {
+            *settled = true;
+            const bool ok = code == 0 && status == QProcess::NormalExit;
+            setAccountStatus("copilot", "login", ok ? "authorized" : "oauthFailed");
+            if (ok) {
+                loadSavedCredentials();
+                refresh();
+            }
+        }
+    });
+    connect(&m_copilotAuth, &QProcess::errorOccurred, this, [this, settled, deadline](QProcess::ProcessError error) {
+        if (error != QProcess::FailedToStart || *settled) return;
+        *settled = true;
+        deadline->stop();
+        setAccountStatus("copilot", "login", "oauthFailed");
     });
 #ifndef Q_OS_WIN
-    proc->setChildProcessModifier([] { ::setsid(); });
+    m_copilotAuth.setChildProcessModifier([] { ::setsid(); });
 #endif
-    connect(proc, &QProcess::started, proc, [proc, payload = trimmed.toUtf8()] {
-        proc->write(payload);
-        proc->closeWriteChannel();
-    });
-    proc->start(cliExecutable(), {"config", subcommand, "--provider", provider, "--stdin", "--no-enable", "--format", "json"});
-    deadline->start(10000);
+    m_copilotAuth.start(cliExecutable(), {"config", "login", "--provider", "copilot", "--json"});
+    deadline->start(900000);
     return true;
 }
 
-bool DesktopController::clearProviderCredential(const QString &provider, const QString &kind) {
-    if (!QRegularExpression("^[a-z0-9-]{1,80}$").match(provider).hasMatch()) return false;
-    if (kind != "apiKey" && kind != "cookie") return false;
+void DesktopController::stopOpenRouterOAuth() {
+    if (m_openrouterTimeout) { m_openrouterTimeout->stop(); m_openrouterTimeout->deleteLater(); }
+    if (m_openrouterServer) { m_openrouterServer->close(); m_openrouterServer->deleteLater(); }
+    if (m_openrouterReply) { m_openrouterReply->abort(); m_openrouterReply->deleteLater(); }
+    m_openrouterVerifier.clear();
+}
+
+bool DesktopController::startOpenRouterOAuth() {
+    stopOpenRouterOAuth();
+
+    auto *server = new QTcpServer(this);
+    if (!server->listen(QHostAddress::LocalHost, 0)) {
+        server->deleteLater();
+        return setAccountStatus("openrouter", "login", "oauthFailed");
+    }
+    m_openrouterServer = server;
+
+    // RFC 7636 PKCE: 32 random bytes -> base64url verifier -> SHA-256 base64url challenge.
+    QByteArray randomBytes(32, Qt::Uninitialized);
+    QRandomGenerator::system()->fillRange(reinterpret_cast<quint32 *>(randomBytes.data()), randomBytes.size() / 4);
+    m_openrouterVerifier = QString::fromLatin1(
+        randomBytes.toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals));
+    const QString challenge = QString::fromLatin1(
+        QCryptographicHash::hash(m_openrouterVerifier.toUtf8(), QCryptographicHash::Sha256)
+            .toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals));
+
+    const QString callbackUrl = QStringLiteral("http://localhost:%1/callback").arg(server->serverPort());
+    QUrl authUrl(QStringLiteral("https://openrouter.ai/auth"));
+    QUrlQuery query;
+    query.addQueryItem("callback_url", callbackUrl);
+    query.addQueryItem("code_challenge", challenge);
+    query.addQueryItem("code_challenge_method", "S256");
+    authUrl.setQuery(query);
+
+    auto *timeout = new QTimer(this);
+    timeout->setSingleShot(true);
+    connect(timeout, &QTimer::timeout, this, [this] {
+        stopOpenRouterOAuth();
+        setAccountStatus("openrouter", "login", "oauthFailed");
+    });
+    timeout->start(300000);
+    m_openrouterTimeout = timeout;
+
+    connect(server, &QTcpServer::newConnection, this, [this, server] {
+        while (auto *socket = server->nextPendingConnection()) {
+            auto req = std::make_shared<QByteArray>();
+            connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
+            connect(socket, &QTcpSocket::readyRead, this, [this, socket, req] {
+                req->append(socket->readAll());
+                if (req->size() > 8192) { socket->disconnectFromHost(); return; }
+                const int endOfLine = req->indexOf("\r\n");
+                if (endOfLine < 0) return;
+                const auto parts = QString::fromLatin1(req->left(endOfLine)).split(' ');
+                const QUrl target = parts.size() >= 2 ? QUrl(parts[1]) : QUrl();
+                const QString code = QUrlQuery(target).queryItemValue("code").trimmed();
+                const bool validCallback = target.path() == QStringLiteral("/callback") && !code.isEmpty();
+                const QByteArray body = validCallback
+                    ? QByteArray("<!doctype html><html><body style=\"font-family:system-ui,sans-serif;padding:32px\">"
+                                 "<h2>Signed in</h2><p>You can close this tab and return to AIBar.</p></body></html>")
+                    : QByteArray("<!doctype html><html><body style=\"font-family:system-ui,sans-serif;padding:32px\">"
+                                 "<h2>Sign-in incomplete</h2><p>Return to AIBar and try again.</p></body></html>");
+                const QByteArray response =
+                    QByteArray(validCallback ? "HTTP/1.1 200 OK\r\n" : "HTTP/1.1 400 Bad Request\r\n") +
+                    "Content-Type: text/html; charset=utf-8\r\n"
+                    "Connection: close\r\n"
+                    "Content-Length: " + QByteArray::number(body.size()) + "\r\n\r\n" + body;
+                socket->write(response);
+                socket->disconnectFromHost();
+                if (validCallback) {
+                    if (m_openrouterServer) { m_openrouterServer->close(); m_openrouterServer->deleteLater(); }
+                    exchangeOpenRouterCode(code);
+                }
+            });
+        }
+    });
+
+    QVariantMap state{{"action", "login"}, {"result", "oauthPending"}, {"verificationUri", authUrl.toString()}};
+    m_accountStatus["openrouter"] = state;
+    emit accountStatusChanged();
+    QDesktopServices::openUrl(authUrl);
+    return true;
+}
+
+void DesktopController::exchangeOpenRouterCode(const QString &code) {
+    QNetworkRequest request(QUrl(QStringLiteral("https://openrouter.ai/api/v1/auth/keys")));
+    request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
+    const QJsonObject body{
+        {"code", code},
+        {"code_verifier", m_openrouterVerifier},
+        {"code_challenge_method", "S256"}
+    };
+    m_openrouterVerifier.clear();
+    auto *reply = m_network.post(request, QJsonDocument(body).toJson(QJsonDocument::Compact));
+    m_openrouterReply = reply;
+    connect(reply, &QNetworkReply::finished, this, [this, reply] {
+        const auto data = reply->readAll();
+        const bool ok = reply->error() == QNetworkReply::NoError;
+        reply->deleteLater();
+        if (m_openrouterTimeout) { m_openrouterTimeout->stop(); m_openrouterTimeout->deleteLater(); }
+        if (!ok) {
+            setAccountStatus("openrouter", "login", "oauthFailed");
+            return;
+        }
+        const QString apiKey = QJsonDocument::fromJson(data).object().value("key").toString().trimmed();
+        if (apiKey.isEmpty()) {
+            setAccountStatus("openrouter", "login", "oauthFailed");
+            return;
+        }
+        persistOpenRouterKey(apiKey);
+    });
+}
+
+void DesktopController::persistOpenRouterKey(const QString &apiKey) {
     auto *proc = new QProcess(this);
-    const QString flag = kind == "apiKey" ? QStringLiteral("--api-key") : QStringLiteral("--cookie");
     auto *deadline = new QTimer(proc);
     deadline->setSingleShot(true);
     connect(deadline, &QTimer::timeout, proc, [proc] { stop(*proc); });
-    connect(proc, &QProcess::finished, this, [this, proc, deadline, provider, kind](int code, QProcess::ExitStatus status) {
+    connect(proc, &QProcess::finished, this, [this, proc, deadline](int code, QProcess::ExitStatus status) {
         deadline->stop();
         const bool ok = code == 0 && status == QProcess::NormalExit;
-        setAccountStatus(provider, kind, ok ? "cleared" : "clearFailed");
+        setAccountStatus("openrouter", "login", ok ? "authorized" : "oauthFailed");
         if (ok) {
             loadSavedCredentials();
             refresh();
         }
         proc->deleteLater();
     });
-    connect(proc, &QProcess::errorOccurred, this, [this, proc, deadline, provider, kind](QProcess::ProcessError error) {
+    connect(proc, &QProcess::errorOccurred, this, [this, proc, deadline](QProcess::ProcessError error) {
         if (error != QProcess::FailedToStart) return;
         deadline->stop();
-        setAccountStatus(provider, kind, "clearFailed");
+        setAccountStatus("openrouter", "login", "oauthFailed");
+        proc->deleteLater();
+    });
+    connect(proc, &QProcess::started, proc, [proc, payload = apiKey.toUtf8()] {
+        proc->write(payload);
+        proc->closeWriteChannel();
+    });
+#ifndef Q_OS_WIN
+    proc->setChildProcessModifier([] { ::setsid(); });
+#endif
+    proc->start(cliExecutable(), {"config", "set-api-key", "--provider", "openrouter", "--stdin", "--no-enable", "--format", "json"});
+    deadline->start(10000);
+}
+
+bool DesktopController::clearOpenRouterKey() {
+    auto *proc = new QProcess(this);
+    auto *deadline = new QTimer(proc);
+    deadline->setSingleShot(true);
+    connect(deadline, &QTimer::timeout, proc, [proc] { stop(*proc); });
+    connect(proc, &QProcess::finished, this, [this, proc, deadline](int code, QProcess::ExitStatus status) {
+        deadline->stop();
+        const bool ok = code == 0 && status == QProcess::NormalExit;
+        setAccountStatus("openrouter", "logout", ok ? "signedOut" : "signOutFailed");
+        if (ok) {
+            loadSavedCredentials();
+            refresh();
+        }
+        proc->deleteLater();
+    });
+    connect(proc, &QProcess::errorOccurred, this, [this, proc, deadline](QProcess::ProcessError error) {
+        if (error != QProcess::FailedToStart) return;
+        deadline->stop();
+        setAccountStatus("openrouter", "logout", "signOutFailed");
         proc->deleteLater();
     });
 #ifndef Q_OS_WIN
     proc->setChildProcessModifier([] { ::setsid(); });
 #endif
-    proc->start(cliExecutable(), {"config", "clear-credential", "--provider", provider, flag, "--format", "json"});
+    proc->start(cliExecutable(), {"config", "clear-credential", "--provider", "openrouter", "--api-key", "--format", "json"});
     deadline->start(10000);
     return true;
 }

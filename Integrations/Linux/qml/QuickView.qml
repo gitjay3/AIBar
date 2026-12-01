@@ -46,7 +46,7 @@ ApplicationWindow {
         const quotas = entry.windows.slice(0, 2).map(metric =>
             metric.label + " " + Usage.quotaValue(metric.remaining, mode) + "%");
         const values = quotas.length ? quotas.join(" · ") + (mode === "used" ? " " + qsTr("used") : " " + qsTr("left")) : qsTr("Usage unavailable");
-        return Usage.providerName(entry.provider) + " · " + values + (desktop.stale ? " · " + qsTr("Stale") : "");
+        return window.providerLabel(entry.provider) + " · " + values + (desktop.stale ? " · " + qsTr("Stale") : "");
     }
 
     function setPinned(value) {
@@ -77,6 +77,14 @@ ApplicationWindow {
     readonly property color trackColor: Qt.rgba(primaryText.r, primaryText.g, primaryText.b, 0.14)
     readonly property color dividerColor: Qt.rgba(primaryText.r, primaryText.g, primaryText.b, 0.17)
     readonly property color hoverColor: Qt.rgba(primaryText.r, primaryText.g, primaryText.b, 0.08)
+
+    function providerLabel(id) {
+        var list = desktop.providers || [];
+        for (var i = 0; i < list.length; ++i) {
+            if (list[i].provider === id && list[i].displayName) return list[i].displayName;
+        }
+        return Usage.providerName(id);
+    }
 
     function costFor(provider) {
         for (var i = 0; i < desktop.spending.length; ++i) {
@@ -183,7 +191,7 @@ ApplicationWindow {
                     sourceSize: Qt.size(32, 32)
                 }
                 Label {
-                    text: window.capsuleEntry ? Usage.providerName(window.capsuleEntry.provider) : window.appName
+                    text: window.capsuleEntry ? window.providerLabel(window.capsuleEntry.provider) : window.appName
                     textFormat: Text.PlainText
                     font.pixelSize: 12
                     font.weight: Font.DemiBold
@@ -329,14 +337,14 @@ ApplicationWindow {
                         }
                         Label {
                             visible: providerIcon.status !== Image.Ready
-                            text: Usage.providerName(modelData.provider).slice(0, 2).toUpperCase()
+                            text: window.providerLabel(modelData.provider).slice(0, 2).toUpperCase()
                             anchors.horizontalCenter: parent.horizontalCenter
                             y: 5
                             font.pixelSize: 12; font.bold: true
                             color: selected ? "white" : window.secondaryText
                         }
                         Label {
-                            text: Usage.providerName(modelData.provider)
+                            text: window.providerLabel(modelData.provider)
                             width: parent.width - 6
                             x: 3; y: 28
                             horizontalAlignment: Text.AlignHCenter
@@ -361,7 +369,7 @@ ApplicationWindow {
                             anchors.fill: parent
                             activeFocusOnTab: true
                             Accessible.role: Accessible.Button
-                            Accessible.name: Usage.providerName(modelData.provider) +
+                            Accessible.name: window.providerLabel(modelData.provider) +
                                 (modelData.accountLabel ? " " + modelData.accountLabel : "")
                             onClicked: window.selectedIndex = index
                             Keys.onReturnPressed: window.selectedIndex = index
@@ -426,7 +434,7 @@ ApplicationWindow {
                                 RowLayout {
                                     Layout.fillWidth: true
                                     Label {
-                                        text: Usage.providerName(modelData.provider)
+                                        text: window.providerLabel(modelData.provider)
                                         color: window.primaryText
                                         font.pixelSize: 14; font.weight: Font.DemiBold
                                         Layout.fillWidth: true; elide: Text.ElideRight
@@ -460,7 +468,7 @@ ApplicationWindow {
                                 anchors.fill: parent
                                 activeFocusOnTab: true
                                 Accessible.role: Accessible.Button
-                                Accessible.name: qsTr("Show %1").arg(Usage.providerName(modelData.provider))
+                                Accessible.name: qsTr("Show %1").arg(window.providerLabel(modelData.provider))
                                 onClicked: window.selectedIndex = index
                                 Keys.onReturnPressed: window.selectedIndex = index
                                 Keys.onSpacePressed: window.selectedIndex = index
@@ -476,7 +484,7 @@ ApplicationWindow {
                     RowLayout {
                         width: parent.width
                         Label {
-                            text: window.selectedEntry ? Usage.providerName(window.selectedEntry.provider) : ""
+                            text: window.selectedEntry ? window.providerLabel(window.selectedEntry.provider) : ""
                             color: window.primaryText
                             font.pixelSize: 15; font.weight: Font.DemiBold
                             Layout.fillWidth: true; elide: Text.ElideRight
@@ -520,7 +528,7 @@ ApplicationWindow {
                         readonly property var entry: window.selectedEntry
                         readonly property string url: (entry && entry.statusUrl) || ""
                         visible: !!entry && !!entry.status && !entry.error
-                        text: !visible ? "" : "⚠ " + qsTr("%1 service status: %2").arg(Usage.providerName(entry.provider)).arg(entry.status) +
+                        text: !visible ? "" : "⚠ " + qsTr("%1 service status: %2").arg(window.providerLabel(entry.provider)).arg(entry.status) +
                             (entry.statusAffected && entry.statusAffected.length ?
                                 "\n" + qsTr("Affected: %1").arg(entry.statusAffected.join(", ")) : "")
                         color: "#c9902f"

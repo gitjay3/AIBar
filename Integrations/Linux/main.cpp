@@ -14,6 +14,7 @@
 #include <QLockFile>
 #include <QMenu>
 #include <QPainter>
+#include <QPointer>
 #include <QRegularExpression>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
@@ -250,33 +251,47 @@ int main(int argc, char **argv) {
     };
     applyRoundedCorners();
     QElapsedTimer sinceAutoHide;
-    auto placeDropdown = [&tray, dropdown] {
-        if (!dropdown->isVisible() || dropdown->property("pinned").toBool()) return;
-        auto anchor = tray.geometry();
-        if (anchor.isEmpty()) anchor = QRect(QCursor::pos(), QSize(1, 1));
-        auto *screen = QGuiApplication::screenAt(anchor.center());
+    // Capture the clicked monitor once and anchor to its notification-area corner (native Windows 11 flyout style).
+    // Avoiding QSystemTrayIcon::geometry() prevents jumps between the hidden overflow flyout and a pinned taskbar icon,
+    // and avoids Qt 6 high-DPI / stale-rect bugs when the Windows 11 overflow popup closes immediately on click.
+    QPointer<QScreen> dropdownScreen;
+    auto captureDropdownScreen = [&dropdownScreen] {
+        auto *screen = QGuiApplication::screenAt(QCursor::pos());
         if (!screen) screen = QGuiApplication::primaryScreen();
+        dropdownScreen = screen;
+    };
+    auto placeDropdown = [&dropdownScreen, dropdown] {
+        if (!dropdown->isVisible() || dropdown->property("pinned").toBool()) return;
+        auto *screen = dropdownScreen ? dropdownScreen.data() : QGuiApplication::primaryScreen();
         if (!screen) return;
+        const auto full = screen->geometry();
         const auto bounds = screen->availableGeometry();
-        const int margin = 8;
+        if (bounds.isEmpty()) return;
+        const int margin = 12;
         dropdown->setProperty("trayWorkArea", (bounds.size() - QSize(2 * margin, 2 * margin)).expandedTo(QSize(1, 1)));
         const auto size = dropdown->frameGeometry().size();
-        const int x = std::clamp(anchor.center().x() - size.width() / 2, bounds.left() + margin,
-            std::max(bounds.left() + margin, bounds.right() - size.width() - margin));
-        // The taskbar can sit on any edge; open toward the screen's interior and clamp inside available bounds.
-        const int preferredY = anchor.center().y() > bounds.center().y()
-            ? bounds.bottom() - size.height() - margin
-            : bounds.top() + margin;
-        const int y = std::clamp(preferredY, bounds.top() + margin,
-            std::max(bounds.top() + margin, bounds.bottom() - size.height() - margin));
-        dropdown->setFramePosition({x, y});
+        const int minX = bounds.left() + margin;
+        const int maxX = std::max(minX, bounds.right() - size.width() + 1 - margin);
+        const int minY = bounds.top() + margin;
+        const int maxY = std::max(minY, bounds.bottom() - size.height() + 1 - margin);
+        const bool taskbarLeft = bounds.left() > full.left();
+        const bool taskbarTop = bounds.top() > full.top();
+        const int x = std::clamp(taskbarLeft ? minX : maxX, minX, maxX);
+        const int y = std::clamp(taskbarTop ? minY : maxY, minY, maxY);
+        if (dropdown->framePosition() != QPoint(x, y))
+            dropdown->setFramePosition({x, y});
     };
-    QObject::connect(dropdown, &QWindow::visibleChanged, dropdown, [dropdown, applyRoundedCorners](bool visible) {
-        if (visible && !dropdown->property("pinned").toBool()) applyRoundedCorners();
-    });
-    QObject::connect(&controller, &DesktopController::windowRequested, dropdown, [dropdown, placeDropdown](const QString &page) {
-        if (page == "quick-view" && !dropdown->property("pinned").toBool())
+    QObject::connect(dropdown, &QWindow::visibleChanged, dropdown, [dropdown, applyRoundedCorners, placeDropdown](bool visible) {
+        if (visible && !dropdown->property("pinned").toBool()) {
+            applyRoundedCorners();
             QTimer::singleShot(0, dropdown, placeDropdown);
+        }
+    });
+    QObject::connect(&controller, &DesktopController::windowRequested, dropdown, [dropdown, captureDropdownScreen, placeDropdown](const QString &page) {
+        if (page == "quick-view" && !dropdown->property("pinned").toBool()) {
+            captureDropdownScreen();
+            QTimer::singleShot(0, dropdown, placeDropdown);
+        }
     });
     QObject::connect(dropdown, &QWindow::activeChanged, dropdown, [dropdown, &sinceAutoHide] {
         if (!dropdown->isActive() && dropdown->isVisible() && !dropdown->property("pinned").toBool()) {
@@ -293,13 +308,14 @@ int main(int argc, char **argv) {
             QTimer::singleShot(0, dropdown, placeDropdown);
     });
     QObject::connect(&tray, &QSystemTrayIcon::activated, &controller,
-        [&controller, dropdown, placeDropdown, &sinceAutoHide](QSystemTrayIcon::ActivationReason reason) {
+        [&controller, dropdown, captureDropdownScreen, placeDropdown, &sinceAutoHide](QSystemTrayIcon::ActivationReason reason) {
             if (reason != QSystemTrayIcon::Trigger) return;
             // Clicking the icon first deactivates an open dropdown; do not reopen it in the same click.
             if (dropdown->isVisible() || (sinceAutoHide.isValid() && sinceAutoHide.elapsed() < 300)) {
                 dropdown->hide();
                 return;
             }
+            captureDropdownScreen();
             controller.showWindow("quick-view");
             placeDropdown();
         });

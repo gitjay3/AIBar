@@ -3,12 +3,12 @@
 #   powershell -ExecutionPolicy Bypass -File Scripts\windows\package-desktop.ps1 [-QtDir <Qt>\6.12.1\msvc2022_64]
 #       [-Version 0.85.1.1] [-Archive] [-Installer] [-SkipBuild]
 #
-# Output: .build\windows-dist\AIBar\ with AIBar.exe (tray app), codexbar.exe (CLI), Qt and Swift runtime DLLs,
+# Output: .build\windows-dist\AIBar\ with AIBar.exe (tray app), aibar-cli.exe (CLI), Qt and Swift runtime DLLs,
 # LICENSE, THIRD-PARTY-NOTICES.txt and VERSION. -Archive also writes .build\windows-dist\AIBar-<Version>-windows-x64.zip,
 # and -Installer builds .build\windows-dist\AIBar-<Version>-windows-x64-setup.exe with Inno Setup 6.
 # -SkipBuild reuses an already staged folder and only stamps VERSION (and archives/installer): both executables read
 # VERSION beside them at runtime, so a release can reuse a folder built before its tag.
-# The app launches `codexbar` by name; Windows resolves it from the app's own folder first.
+# The app resolves `aibar-cli.exe` from its own folder by default.
 param(
     [string] $QtDir = (Join-Path $env:USERPROFILE "Qt\6.12.1\msvc2022_64"),
     # Defaults to MARKETING_VERSION from version.env; Windows releases pass MARKETING_VERSION.N from their windows-v tag
@@ -82,7 +82,7 @@ if ($SkipBuild) {
         Where-Object { -not (Get-ChildItem $_.FullName -Force) } |
         Remove-Item -Force
 
-    Copy-Item (Join-Path $cliBin "CodexBarCLI.exe") (Join-Path $dist "codexbar.exe")
+    Copy-Item (Join-Path $cliBin "CodexBarCLI.exe") (Join-Path $dist "aibar-cli.exe")
     Copy-Item (Join-Path $root "LICENSE") $dist
     Copy-Item (Join-Path $PSScriptRoot "THIRD-PARTY-NOTICES.txt") $dist
     Copy-Item (Join-Path $PSScriptRoot "licenses") $dist -Recurse

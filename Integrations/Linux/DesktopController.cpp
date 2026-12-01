@@ -30,6 +30,14 @@
 #endif
 
 namespace {
+#ifdef Q_OS_WIN
+constexpr auto kAppBrand = "AIBar";
+constexpr auto kDefaultCli = "aibar-cli";
+#else
+constexpr auto kAppBrand = "CodexBar";
+constexpr auto kDefaultCli = "codexbar";
+#endif
+
 QJSValue module(QJSEngine &engine, const QString &path, const QString &exports) {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) qFatal("Missing bundled model");
@@ -57,6 +65,7 @@ DesktopController::DesktopController(const QString &cliOverride, QObject *parent
     m_noticeState = m_engine.newObject();
     loadSettings(cliOverride);
     loadProviders();
+    loadSavedCredentials();
     connect(&m_poll, &QTimer::timeout, this, &DesktopController::refresh);
     m_poll.start(m_settings.value("refreshSeconds").toInt() * 1000);
     connect(&m_clock, &QTimer::timeout, this, &DesktopController::changed);
@@ -65,8 +74,8 @@ DesktopController::DesktopController(const QString &cliOverride, QObject *parent
 }
 
 DesktopController::~DesktopController() {
-    m_usage.disconnect(this); m_cost.disconnect(this);
-    stop(m_usage); stop(m_cost); stop(m_catalog);
+    m_usage.disconnect(this); m_cost.disconnect(this); m_catalog.disconnect(this); m_creds.disconnect(this);
+    stop(m_usage); stop(m_cost); stop(m_catalog); stop(m_creds);
 }
 
 void DesktopController::fitQuickView(QWindow *window, bool compact) {
@@ -120,7 +129,7 @@ bool DesktopController::validate(QVariantMap &values) {
         m_configError = tr("Unsupported language."); return false;
     }
     if (values.value("executable").toString().trimmed().isEmpty()) {
-        m_configError = tr("Specify the CodexBar CLI executable."); return false;
+        m_configError = tr("Specify the %1 CLI executable.").arg(kAppBrand); return false;
     }
     for (const auto &key : {"refreshSeconds", "accountIndex", "notifyThreshold", "barProviders"}) {
         bool ok = false;
@@ -155,7 +164,7 @@ bool DesktopController::validate(QVariantMap &values) {
 }
 
 void DesktopController::loadSettings(const QString &cliOverride) {
-    m_settings = {{"executable", "codexbar"}, {"provider", "codex"}, {"source", "auto"},
+    m_settings = {{"executable", QString::fromLatin1(kDefaultCli)}, {"provider", "codex"}, {"source", "auto"},
         {"refreshSeconds", 300}, {"accountIndex", 0}, {"notifyThreshold", 10}, {"allAccounts", false},
         {"showIdentity", false}, {"showCosts", true}, {"showStatus", true}, {"notifications", false}, {"showTray", true}, {"compactQuickView", false}, {"refreshOnOpen", false}, {"providerOrder", QStringList{}},
         {"quotaDisplay", "remaining"}, {"resetDisplay", "countdown"}, {"showPace", false},
@@ -169,17 +178,24 @@ void DesktopController::loadSettings(const QString &cliOverride) {
         const auto document = QJsonDocument::fromJson(file.readAll(), &parse);
         if (parse.error != QJsonParseError::NoError || !document.isObject()) {
             m_configBlocked = true;
-            m_configError = tr("Invalid linux.json. Fix or remove it and restart CodexBar before saving.");
+            m_configError = tr("Invalid linux.json. Fix or remove it and restart %1 before saving.").arg(kAppBrand);
         } else {
             const auto loaded = document.object().toVariantMap();
             for (auto it = loaded.begin(); it != loaded.end(); ++it) if (candidate.contains(it.key())) candidate[it.key()] = it.value();
+#ifdef Q_OS_WIN
+            // Upgrade saved legacy default name when the bundled Windows CLI is shipped as aibar-cli.exe.
+            if (candidate.value("executable").toString() == QStringLiteral("codexbar") &&
+                QFile::exists(QCoreApplication::applicationDirPath() + "/aibar-cli.exe")) {
+                candidate["executable"] = QStringLiteral("aibar-cli");
+            }
+#endif
             if (validate(candidate)) m_settings = candidate;
             else m_configBlocked = true;
         }
     }
     if (file.exists() && !file.isOpen()) {
         m_configBlocked = true;
-        m_configError = tr("Cannot read linux.json. Check permissions and restart CodexBar.");
+        m_configError = tr("Cannot read linux.json. Check permissions and restart %1.").arg(kAppBrand);
     }
     if (!cliOverride.isEmpty()) m_settings["executable"] = cliOverride;
 }
@@ -188,9 +204,12 @@ QString DesktopController::cliExecutable() const {
     const auto configured = m_settings.value("executable").toString();
 #ifdef Q_OS_WIN
     // Resolve the default bundled CLI at launch time so saving settings keeps the default portable.
-    const auto bundled = QCoreApplication::applicationDirPath() + "/codexbar.exe";
-    if (configured == "codexbar" && QFile::exists(bundled))
-        return QDir::toNativeSeparators(bundled);
+    if (configured == QStringLiteral("aibar-cli") || configured == QStringLiteral("codexbar")) {
+        const auto branded = QCoreApplication::applicationDirPath() + "/aibar-cli.exe";
+        if (QFile::exists(branded)) return QDir::toNativeSeparators(branded);
+        const auto legacy = QCoreApplication::applicationDirPath() + "/codexbar.exe";
+        if (QFile::exists(legacy)) return QDir::toNativeSeparators(legacy);
+    }
 #endif
     return configured;
 }
@@ -224,8 +243,11 @@ bool DesktopController::saveSettings(const QVariantMap &changes) {
     }
     if (cliChanged) {
         m_catalog.disconnect(this); stop(m_catalog);
+        m_creds.disconnect(this); stop(m_creds);
         m_providers.clear();
+        m_savedCredentials.clear();
         loadProviders();
+        loadSavedCredentials();
     }
     updateLabels();
     m_noticeState = m_engine.newObject();
@@ -506,8 +528,17 @@ bool DesktopController::listen(const QString &socketPath) {
 }
 
 void DesktopController::loadProviders() {
-    for (const auto &id : {"codex", "claude", "cursor", "gemini", "copilot", "antigravity"})
-        m_providers.append(QVariantMap{{"provider", id}, {"displayName", QString(id)}});
+    for (const auto &id : {"codex", "claude", "cursor", "gemini", "copilot", "antigravity"}) {
+        m_providers.append(QVariantMap{
+            {"provider", id},
+            {"displayName", QString(id)},
+            {"supportsApiKey", false},
+            {"supportsCookie", QStringList{"codex", "claude", "cursor"}.contains(QString(id))},
+            {"envVars", QStringList{}},
+            {"sourceModes", QStringList{"auto"}},
+            {"setupHint", QString()}
+        });
+    }
     auto output = std::make_shared<QByteArray>();
     auto *deadline = new QTimer(&m_catalog);
     deadline->setSingleShot(true);
@@ -527,8 +558,34 @@ void DesktopController::loadProviders() {
             const auto row = item.toObject();
             const auto id = row.value("provider").toString();
             const auto name = row.value("displayName").toString();
-            if (QRegularExpression("^[a-z0-9-]{1,80}$").match(id).hasMatch() && !name.isEmpty())
-                providers.append(QVariantMap{{"provider", id}, {"displayName", name.left(100)}});
+            if (!QRegularExpression("^[a-z0-9-]{1,80}$").match(id).hasMatch() || name.isEmpty()) continue;
+            const auto auth = row.value("authentication").toObject();
+            QStringList envVars, sourceModes;
+            for (const auto &entry : auth.value("environmentVariables").toArray()) {
+                const auto v = entry.toString().trimmed();
+                if (!v.isEmpty() && envVars.size() < 4) envVars.append(v);
+            }
+            for (const auto &entry : auth.value("sourceModes").toArray()) {
+                const auto v = entry.toString().trimmed();
+                if (!v.isEmpty() && sourceModes.size() < 8) sourceModes.append(v);
+            }
+            QString setupHint;
+            for (const auto &routeValue : row.value("setup").toObject().value("routes").toArray()) {
+                const auto hint = routeValue.toObject().value("hint").toString().trimmed();
+                if (!hint.isEmpty()) { setupHint = hint.left(240); break; }
+            }
+            if (setupHint.isEmpty()) {
+                setupHint = auth.value("tokenAccounts").toObject().value("setupHint").toString().trimmed().left(240);
+            }
+            providers.append(QVariantMap{
+                {"provider", id},
+                {"displayName", name.left(100)},
+                {"supportsApiKey", auth.value("supportsConfigAPIKey").toBool()},
+                {"supportsCookie", auth.value("supportsConfigCookieHeader").toBool()},
+                {"envVars", envVars},
+                {"sourceModes", sourceModes},
+                {"setupHint", setupHint}
+            });
         }
         if (!providers.isEmpty()) { m_providers = providers; emit settingsChanged(); }
     });
@@ -536,6 +593,50 @@ void DesktopController::loadProviders() {
     m_catalog.setChildProcessModifier([] { ::setsid(); });
 #endif
     m_catalog.start(cliExecutable(), {"config", "providers", "--format", "json"});
+    deadline->start(10000);
+}
+
+void DesktopController::loadSavedCredentials() {
+    m_creds.disconnect(this);
+    stop(m_creds);
+    auto output = std::make_shared<QByteArray>();
+    auto *deadline = new QTimer(&m_creds);
+    deadline->setSingleShot(true);
+    connect(deadline, &QTimer::timeout, &m_creds, [this] { stop(m_creds); });
+    connect(&m_creds, &QProcess::readyReadStandardOutput, this, [this, output] {
+        output->append(m_creds.readAllStandardOutput());
+        if (output->size() > 1024 * 1024) stop(m_creds);
+    });
+    connect(&m_creds, &QProcess::readyReadStandardError, this, [this] { m_creds.readAllStandardError(); });
+    connect(&m_creds, &QProcess::finished, this, [this, output, deadline](int code, QProcess::ExitStatus status) {
+        deadline->stop();
+        if (code || status != QProcess::NormalExit || output->size() > 1024 * 1024) return;
+        const auto document = QJsonDocument::fromJson(*output);
+        if (!document.isObject()) return;
+        QVariantMap saved;
+        for (const auto &entry : document.object().value("providers").toArray()) {
+            const auto row = entry.toObject();
+            const auto id = row.value("id").toString();
+            if (!QRegularExpression("^[a-z0-9-]{1,80}$").match(id).hasMatch()) continue;
+            const bool hasApiKey = !row.value("apiKey").toString().trimmed().isEmpty();
+            const bool hasCookie = !row.value("cookieHeader").toString().trimmed().isEmpty();
+            const bool hasTokenAccounts = !row.value("tokenAccounts").toObject().value("accounts").toArray().isEmpty();
+            if (hasApiKey || hasCookie || hasTokenAccounts) {
+                saved[id] = QVariantMap{
+                    {"hasApiKey", hasApiKey},
+                    {"hasCookie", hasCookie},
+                    {"hasTokenAccounts", hasTokenAccounts}
+                };
+            }
+        }
+        m_savedCredentials = saved;
+        emit accountStatusChanged();
+    });
+#ifndef Q_OS_WIN
+    m_creds.setChildProcessModifier([] { ::setsid(); });
+#endif
+    // Redacted dump: never passes --show-secrets; only detects whether credentials exist.
+    m_creds.start(cliExecutable(), {"config", "dump", "--format", "json"});
     deadline->start(10000);
 }
 
@@ -595,29 +696,111 @@ bool DesktopController::setAccountStatus(const QString &provider, const QString 
 
 // Results are reported per provider so the settings row that started the action can show them in place.
 bool DesktopController::accountAction(const QString &provider, const QString &action) {
-    if (!QStringList{"codex", "claude"}.contains(provider) || !QStringList{"login", "logout"}.contains(action)) return false;
+    const bool validLogin = action == "login" && QStringList{"codex", "claude", "copilot", "gemini"}.contains(provider);
+    const bool validLogout = action == "logout" && QStringList{"codex", "claude"}.contains(provider);
+    if (!validLogin && !validLogout) return false;
 #ifdef Q_OS_WIN
-    // npm installs provider CLIs as .cmd shims, which only cmd.exe can run.
-    auto cli = QStandardPaths::findExecutable(provider);
-    if (cli.isEmpty()) cli = QStandardPaths::findExecutable(provider + ".cmd");
-    if (cli.isEmpty()) return setAccountStatus(provider, action, "missingCli");
-    QStringList command{"/k", QDir::toNativeSeparators(cli)};
-    if (provider == "claude") command.append("auth");
-    command.append(action);
+    QStringList command{"/k"};
+    if (provider == "copilot") {
+        command << QDir::toNativeSeparators(cliExecutable()) << "config" << "login" << "--provider" << "copilot";
+    } else {
+        // npm installs provider CLIs as .cmd shims, which only cmd.exe can run.
+        auto cli = QStandardPaths::findExecutable(provider);
+        if (cli.isEmpty()) cli = QStandardPaths::findExecutable(provider + ".cmd");
+        if (cli.isEmpty()) return setAccountStatus(provider, action, "missingCli");
+        command << QDir::toNativeSeparators(cli);
+        if (provider == "claude") command << "auth" << action;
+        else if (provider == "codex") command << action;
+    }
     // Windows Terminal opens a visible tab; a GUI app's plain cmd.exe child would get no console window.
     const auto terminal = QStandardPaths::findExecutable("wt");
     const bool started = terminal.isEmpty()
-        ? QProcess::startDetached("cmd.exe", QStringList{"/c", "start", "CodexBar sign-in", "cmd.exe"} + command)
+        ? QProcess::startDetached("cmd.exe", QStringList{"/c", "start", "AIBar sign-in", "cmd.exe"} + command)
         : QProcess::startDetached(terminal, QStringList{"new-tab", "cmd.exe"} + command);
     return setAccountStatus(provider, action, started ? "started" : "launchFailed");
 #else
     const auto terminal = QStandardPaths::findExecutable("xdg-terminal-exec");
-    const auto cli = QStandardPaths::findExecutable(provider);
-    if (cli.isEmpty()) return setAccountStatus(provider, action, "missingCli");
+    QStringList arguments{"--hold", "--"};
+    if (provider == "copilot") {
+        arguments << cliExecutable() << "config" << "login" << "--provider" << "copilot";
+    } else {
+        const auto cli = QStandardPaths::findExecutable(provider);
+        if (cli.isEmpty()) return setAccountStatus(provider, action, "missingCli");
+        arguments << cli;
+        if (provider == "claude") arguments << "auth" << action;
+        else if (provider == "codex") arguments << action;
+    }
     if (terminal.isEmpty()) return setAccountStatus(provider, action, "missingTerminal");
-    QStringList arguments{"--hold", "--", cli};
-    if (provider == "claude") arguments.append("auth");
-    arguments.append(action);
     return setAccountStatus(provider, action, QProcess::startDetached(terminal, arguments) ? "started" : "launchFailed");
 #endif
+}
+
+bool DesktopController::saveProviderCredential(const QString &provider, const QString &kind, const QString &value) {
+    if (!QRegularExpression("^[a-z0-9-]{1,80}$").match(provider).hasMatch()) return false;
+    if (kind != "apiKey" && kind != "cookie") return false;
+    const auto trimmed = value.trimmed();
+    if (trimmed.isEmpty()) return setAccountStatus(provider, kind, "emptyInput");
+    auto *proc = new QProcess(this);
+    const QString subcommand = kind == "apiKey" ? QStringLiteral("set-api-key") : QStringLiteral("set-cookie");
+    auto *deadline = new QTimer(proc);
+    deadline->setSingleShot(true);
+    connect(deadline, &QTimer::timeout, proc, [proc] { stop(*proc); });
+    connect(proc, &QProcess::finished, this, [this, proc, deadline, provider, kind](int code, QProcess::ExitStatus status) {
+        deadline->stop();
+        const bool ok = code == 0 && status == QProcess::NormalExit;
+        setAccountStatus(provider, kind, ok ? "saved" : "saveFailed");
+        if (ok) {
+            loadSavedCredentials();
+            refresh();
+        }
+        proc->deleteLater();
+    });
+    connect(proc, &QProcess::errorOccurred, this, [this, proc, deadline, provider, kind](QProcess::ProcessError error) {
+        if (error != QProcess::FailedToStart) return;
+        deadline->stop();
+        setAccountStatus(provider, kind, "saveFailed");
+        proc->deleteLater();
+    });
+#ifndef Q_OS_WIN
+    proc->setChildProcessModifier([] { ::setsid(); });
+#endif
+    connect(proc, &QProcess::started, proc, [proc, payload = trimmed.toUtf8()] {
+        proc->write(payload);
+        proc->closeWriteChannel();
+    });
+    proc->start(cliExecutable(), {"config", subcommand, "--provider", provider, "--stdin", "--no-enable", "--format", "json"});
+    deadline->start(10000);
+    return true;
+}
+
+bool DesktopController::clearProviderCredential(const QString &provider, const QString &kind) {
+    if (!QRegularExpression("^[a-z0-9-]{1,80}$").match(provider).hasMatch()) return false;
+    if (kind != "apiKey" && kind != "cookie") return false;
+    auto *proc = new QProcess(this);
+    const QString flag = kind == "apiKey" ? QStringLiteral("--api-key") : QStringLiteral("--cookie");
+    auto *deadline = new QTimer(proc);
+    deadline->setSingleShot(true);
+    connect(deadline, &QTimer::timeout, proc, [proc] { stop(*proc); });
+    connect(proc, &QProcess::finished, this, [this, proc, deadline, provider, kind](int code, QProcess::ExitStatus status) {
+        deadline->stop();
+        const bool ok = code == 0 && status == QProcess::NormalExit;
+        setAccountStatus(provider, kind, ok ? "cleared" : "clearFailed");
+        if (ok) {
+            loadSavedCredentials();
+            refresh();
+        }
+        proc->deleteLater();
+    });
+    connect(proc, &QProcess::errorOccurred, this, [this, proc, deadline, provider, kind](QProcess::ProcessError error) {
+        if (error != QProcess::FailedToStart) return;
+        deadline->stop();
+        setAccountStatus(provider, kind, "clearFailed");
+        proc->deleteLater();
+    });
+#ifndef Q_OS_WIN
+    proc->setChildProcessModifier([] { ::setsid(); });
+#endif
+    proc->start(cliExecutable(), {"config", "clear-credential", "--provider", provider, flag, "--format", "json"});
+    deadline->start(10000);
+    return true;
 }

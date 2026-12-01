@@ -171,13 +171,13 @@ jobs:
         shell: powershell
         run: |
           $dist = ".build\windows-dist\AIBar"
-          foreach ($file in "AIBar.exe", "codexbar.exe", "LICENSE", "THIRD-PARTY-NOTICES.txt", "licenses\LGPL-3.0.txt") {
+          foreach ($file in "AIBar.exe", "aibar-cli.exe", "LICENSE", "THIRD-PARTY-NOTICES.txt", "licenses\LGPL-3.0.txt") {
             if (-not (Test-Path (Join-Path $dist $file) -PathType Leaf)) { throw "Missing $file in the staged package" }
           }
           # The CLI must start with only the DLLs shipped beside it, so hide the Swift and Qt installs on PATH.
           $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
-          & (Join-Path $dist "codexbar.exe") --version
-          if ($LASTEXITCODE) { throw "codexbar.exe --version failed ($LASTEXITCODE)" }
+          & (Join-Path $dist "aibar-cli.exe") --version
+          if ($LASTEXITCODE) { throw "aibar-cli.exe --version failed ($LASTEXITCODE)" }
       - name: Keep the staged package for a later tag
         if: steps.reuse.outputs.run_id == ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -197,7 +197,7 @@ jobs:
           $runKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
           $proc = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/TASKS="autostart"' -Wait -PassThru
           if ($proc.ExitCode -ne 0) { throw "Installer exited with $($proc.ExitCode)" }
-          foreach ($file in "AIBar.exe", "codexbar.exe", "unins000.exe", "VERSION") {
+          foreach ($file in "AIBar.exe", "aibar-cli.exe", "unins000.exe", "VERSION") {
             if (-not (Test-Path (Join-Path $installDir $file) -PathType Leaf)) { throw "Installed file missing: $file" }
           }
           $shortcut = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\AIBar.lnk"
@@ -205,10 +205,10 @@ jobs:
           if (-not (Get-ItemProperty -Path $runKey -Name "AIBar" -ErrorAction SilentlyContinue)) { throw "Autostart registry value missing after install" }
           $savedPath = $env:PATH
           $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
-          & (Join-Path $installDir "codexbar.exe") --version
+          & (Join-Path $installDir "aibar-cli.exe") --version
           $cliCode = $LASTEXITCODE
           $env:PATH = $savedPath
-          if ($cliCode) { throw "Installed codexbar.exe --version failed ($cliCode)" }
+          if ($cliCode) { throw "Installed aibar-cli.exe --version failed ($cliCode)" }
           $unins = Start-Process -FilePath (Join-Path $installDir "unins000.exe") -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait -PassThru
           if ($unins.ExitCode -ne 0) { throw "Uninstaller exited with $($unins.ExitCode)" }
           # Uninstaller spawns a temporary copy in %TEMP% to delete files and run post-uninstall cleanup; wait for it.
@@ -278,7 +278,7 @@ jobs:
 
           ### Included
           - System tray app (\`AIBar.exe\`) with Quick View, Settings, and English/Korean UI
-          - Native Windows CLI (\`codexbar.exe\`)
+          - Native Windows CLI (\`aibar-cli.exe\`)
           - Login autostart, tray notifications, and Windows Terminal login
           - Per-user installer (\`$setup\`) and portable ZIP (\`$zip\`) for Windows 10 (1903+) / Windows 11 x64
 
@@ -302,7 +302,7 @@ jobs:
 
           ### 포함 내용
           - 시스템 트레이 앱 (\`AIBar.exe\`, Quick View, 설정, 한/영 UI)
-          - 네이티브 Windows CLI (\`codexbar.exe\`)
+          - 네이티브 Windows CLI (\`aibar-cli.exe\`)
           - 로그인 시 자동 시작, 트레이 알림, Windows Terminal 로그인 연동
           - Windows 10(1903+) / Windows 11 x64용 설치 파일(\`$setup\`) 및 포터블 ZIP(\`$zip\`)
 

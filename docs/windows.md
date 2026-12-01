@@ -36,7 +36,7 @@ powershell -ExecutionPolicy Bypass -File Scripts\windows\package-desktop.ps1 -Sk
 ```
 
 `-Version` defaults to `MARKETING_VERSION` from `version.env` and is written to `VERSION`; `AIBar.exe` and
-`codexbar.exe` read their version from that file at runtime. Release builds of the CLI carry no debug info
+`aibar-cli.exe` read their version from that file at runtime. Release builds of the CLI carry no debug info
 (`-debug-info-format none`). The Swift runtime DLLs come from the toolchain on `PATH` (falling back to
 `%LOCALAPPDATA%\Programs\Swift`), so the same script runs on CI.
 
@@ -45,7 +45,7 @@ embeds `Scripts\windows\codexbar.manifest`. That manifest sets the UTF-8 process
 and `-A` Win32 calls in `WindowsPOSIXCompat.swift` read UTF-8 paths in the legacy code page (for example CP949),
 and files under a user name with non-ASCII characters fail to open.
 
-The staged folder holds `AIBar.exe` (the tray app), `codexbar.exe`, the Qt runtime from `windeployqt`, the Swift
+The staged folder holds `AIBar.exe` (the tray app), `aibar-cli.exe`, the Qt runtime from `windeployqt`, the Swift
 runtime DLLs, `LICENSE`, and from `Scripts\windows` the `THIRD-PARTY-NOTICES.txt` file and `licenses\` (Qt's
 LGPL-3.0/GPL-3.0 texts).
 
@@ -80,7 +80,7 @@ The repository's default branch is `windows-port`, so the dispatch button exists
 - Notifications: tray balloon/toast messages instead of the freedesktop service.
 - Sign in / Sign out: opens `codex` or `claude` (`.cmd` npm shims included) in Windows Terminal, or `cmd.exe`
   when Windows Terminal is missing. The result shows in that provider's settings row.
-- The default `codexbar` CLI setting resolves to the `codexbar.exe` next to the tray app.
+- The default CLI setting resolves to the `aibar-cli.exe` next to the tray app (and falls back to `codexbar.exe` for legacy configs).
 - IPC: a named pipe `codexbar-desktop-<user name>`; the instance lock lives under `%LOCALAPPDATA%\codexbar-desktop`.
 - The CLI puts itself in a kill-on-close job object, so provider CLIs it starts end with it, including when the
   tray app stops it at the refresh deadline.

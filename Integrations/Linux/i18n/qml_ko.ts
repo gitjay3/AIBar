@@ -18,9 +18,9 @@
         <translation>지원하지 않는 언어입니다.</translation>
     </message>
     <message>
-        <location filename="../DesktopController.cpp" line="104" />
-        <source>Specify the CodexBar CLI executable.</source>
-        <translation>CodexBar CLI 실행 파일을 지정하세요.</translation>
+        <location filename="../DesktopController.cpp" line="132" />
+        <source>Specify the %1 CLI executable.</source>
+        <translation>%1 CLI 실행 파일을 지정하세요.</translation>
     </message>
     <message>
         <location filename="../DesktopController.cpp" line="112" />
@@ -43,14 +43,14 @@
         <translation>지원하지 않는 표시 설정입니다.</translation>
     </message>
     <message>
-        <location filename="../DesktopController.cpp" line="153" />
-        <source>Invalid linux.json. Fix or remove it and restart CodexBar before saving.</source>
-        <translation>linux.json이 올바르지 않습니다. 저장하기 전에 파일을 고치거나 지운 뒤 CodexBar를 다시 시작하세요.</translation>
+        <location filename="../DesktopController.cpp" line="181" />
+        <source>Invalid linux.json. Fix or remove it and restart %1 before saving.</source>
+        <translation>linux.json이 올바르지 않습니다. 저장하기 전에 파일을 고치거나 지운 뒤 %1를 다시 시작하세요.</translation>
     </message>
     <message>
-        <location filename="../DesktopController.cpp" line="163" />
-        <source>Cannot read linux.json. Check permissions and restart CodexBar.</source>
-        <translation>linux.json을 읽을 수 없습니다. 권한을 확인하고 CodexBar를 다시 시작하세요.</translation>
+        <location filename="../DesktopController.cpp" line="198" />
+        <source>Cannot read linux.json. Check permissions and restart %1.</source>
+        <translation>linux.json을 읽을 수 없습니다. 권한을 확인하고 %1를 다시 시작하세요.</translation>
     </message>
     <message>
         <location filename="../DesktopController.cpp" line="183" />
@@ -868,6 +868,134 @@
         <source>Sign Out</source>
         <translation>로그아웃</translation>
     </message>
+    <message>
+        <source>Enabled providers</source>
+        <translation>활성 공급자</translation>
+    </message>
+    <message>
+        <source>Add providers</source>
+        <translation>공급자 추가</translation>
+    </message>
+    <message>
+        <source>Checking connection…</source>
+        <translation>연결 확인 중…</translation>
+    </message>
+    <message>
+        <source>Not checked yet</source>
+        <translation>아직 확인되지 않음</translation>
+    </message>
+    <message>
+        <source>Not connected</source>
+        <translation>연결되지 않음</translation>
+    </message>
+    <message>
+        <source>Connected</source>
+        <translation>연결됨</translation>
+    </message>
+    <message>
+        <source>CLI login</source>
+        <translation>CLI 로그인</translation>
+    </message>
+    <message>
+        <source>API key</source>
+        <translation>API 키</translation>
+    </message>
+    <message>
+        <source>Cookie</source>
+        <translation>쿠키</translation>
+    </message>
+    <message>
+        <source>Saved. Refreshing usage…</source>
+        <translation>저장했습니다. 사용량을 새로 고치는 중…</translation>
+    </message>
+    <message>
+        <source>Couldn&apos;t save credential.</source>
+        <translation>인증 정보를 저장하지 못했습니다.</translation>
+    </message>
+    <message>
+        <source>Removed saved credential.</source>
+        <translation>저장된 인증 정보를 삭제했습니다.</translation>
+    </message>
+    <message>
+        <source>Couldn&apos;t remove credential.</source>
+        <translation>인증 정보를 삭제하지 못했습니다.</translation>
+    </message>
+    <message>
+        <source>Enter a value before saving.</source>
+        <translation>저장할 값을 입력하세요.</translation>
+    </message>
+    <message>
+        <source>API key saved</source>
+        <translation>API 키 저장됨</translation>
+    </message>
+    <message>
+        <source>Cookie saved</source>
+        <translation>쿠키 저장됨</translation>
+    </message>
+    <message>
+        <source>Hide cookie</source>
+        <translation>쿠키 숨기기</translation>
+    </message>
+    <message>
+        <source>Manual cookie…</source>
+        <translation>수동 쿠키…</translation>
+    </message>
+    <message>
+        <source>API key saved (enter new key to replace)</source>
+        <translation>API 키 저장됨 (새 키 입력 시 교체)</translation>
+    </message>
+    <message>
+        <source>Enter API key</source>
+        <translation>API 키 입력</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>저장</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>삭제</translation>
+    </message>
+    <message>
+        <source>Cookie saved (paste to replace)</source>
+        <translation>쿠키 저장됨 (붙여넣기 시 교체)</translation>
+    </message>
+    <message>
+        <source>Paste Cookie header</source>
+        <translation>Cookie 헤더 붙여넣기</translation>
+    </message>
+    <message>
+        <source>Env: %1</source>
+        <translation>환경 변수: %1</translation>
+    </message>
+    <message>
+        <source>Check connection</source>
+        <translation>연결 확인</translation>
+    </message>
+    <message>
+        <source>Refresh usage now to verify signed-in providers.</source>
+        <translation>사용량을 지금 새로 고쳐 로그인된 공급자 연결을 확인합니다.</translation>
+    </message>
+    <message>
+        <source>Refreshing…</source>
+        <translation>새로 고치는 중…</translation>
+    </message>
+    <message>
+        <source>Refresh now</source>
+        <translation>지금 새로 고침</translation>
+    </message>
+    <message>
+        <source>Search providers…</source>
+        <translation>공급자 검색…</translation>
+    </message>
+    <message>
+        <source>No matching providers.</source>
+        <translation>일치하는 공급자가 없습니다.</translation>
+    </message>
+    <message>
+        <source>All providers are enabled.</source>
+        <translation>모든 공급자가 켜져 있습니다.</translation>
+    </message>
 </context>
 <context>
     <name>Tray</name>
@@ -950,7 +1078,7 @@
     <message>
         <location filename="../Shared/Usage.js" line="125" />
         <source>CodexBar could not load its CLI configuration.</source>
-        <translation>CodexBar CLI 설정을 불러오지 못했습니다.</translation>
+        <translation>CLI 설정을 불러오지 못했습니다.</translation>
     </message>
     <message>
         <location filename="../Shared/Usage.js" line="126" />

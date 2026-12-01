@@ -20,8 +20,11 @@ class DesktopController : public QObject {
     Q_PROPERTY(QString error READ error NOTIFY changed)
     Q_PROPERTY(QString costError READ costError NOTIFY changed)
     Q_PROPERTY(QString configError READ configError NOTIFY settingsChanged)
-    // provider -> {action, result}; result is "started", "missingCli", "missingTerminal" or "launchFailed".
+    // provider -> {action, result}; result is "started", "missingCli", "missingTerminal", "launchFailed",
+    // "saved", "saveFailed", "cleared", or "clearFailed".
     Q_PROPERTY(QVariantMap accountStatus READ accountStatus NOTIFY accountStatusChanged)
+    // provider -> {hasApiKey, hasCookie, hasTokenAccounts} from redacted `config dump`.
+    Q_PROPERTY(QVariantMap savedCredentials READ savedCredentials NOTIFY accountStatusChanged)
     Q_PROPERTY(QString summary READ summary NOTIFY changed)
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
     Q_PROPERTY(bool costBusy READ costBusy NOTIFY changed)
@@ -36,6 +39,8 @@ public:
     bool launchAtLogin() const;
     Q_INVOKABLE bool setLaunchAtLogin(bool enabled);
     Q_INVOKABLE bool accountAction(const QString &provider, const QString &action);
+    Q_INVOKABLE bool saveProviderCredential(const QString &provider, const QString &kind, const QString &value);
+    Q_INVOKABLE bool clearProviderCredential(const QString &provider, const QString &kind);
     QVariantList entries() const { return m_entries; }
     QVariantList spending() const { return m_spending; }
     QVariantMap settings() const { return m_settings; }
@@ -43,6 +48,7 @@ public:
     QString costError() const { return m_costError; }
     QString configError() const { return m_configError; }
     QVariantMap accountStatus() const { return m_accountStatus; }
+    QVariantMap savedCredentials() const { return m_savedCredentials; }
     QString summary() const { return m_summary; }
     bool busy() const { return m_usageBatch || m_usage.state() != QProcess::NotRunning; }
     bool costBusy() const { return m_cost.state() != QProcess::NotRunning; }
@@ -68,17 +74,18 @@ signals:
 private:
     QJSEngine m_engine;
     QJSValue m_usageModel, m_noticeModel, m_noticeState;
-    QProcess m_usage, m_cost, m_catalog;
+    QProcess m_usage, m_cost, m_catalog, m_creds;
     QVariantList m_providers, m_batchEntries;
     QStringList m_pendingProviders;
     QString m_currentProvider;
     bool m_usageBatch = false, m_batchFailed = false;
     void nextProvider();
     void loadProviders();
+    void loadSavedCredentials();
     void updateLabels();
     QTimer m_poll, m_clock;
     QLocalServer m_server;
-    QVariantMap m_settings, m_accountStatus;
+    QVariantMap m_settings, m_accountStatus, m_savedCredentials;
     bool setAccountStatus(const QString &provider, const QString &action, const QString &result);
     QVariantList m_entries, m_spending;
     QJsonArray m_barEntries;

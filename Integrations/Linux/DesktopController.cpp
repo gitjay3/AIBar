@@ -710,8 +710,17 @@ void DesktopController::copyText(const QString &text) {
 
 void DesktopController::openExternalUrl(const QString &url) {
     const QUrl parsed(url.trimmed());
-    if (parsed.isValid() && parsed.scheme() == QStringLiteral("https"))
-        QDesktopServices::openUrl(parsed);
+    if (!parsed.isValid() || parsed.scheme() != QStringLiteral("https") ||
+        parsed.host().isEmpty() || !parsed.userInfo().isEmpty()) return;
+    // Only open URLs explicitly issued by an active in-app OAuth session.
+    bool allowed = false;
+    for (auto it = m_accountStatus.cbegin(); it != m_accountStatus.cend(); ++it) {
+        if (it.value().toMap().value("verificationUri").toString() == url.trimmed()) {
+            allowed = true;
+            break;
+        }
+    }
+    if (allowed) QDesktopServices::openUrl(parsed);
 }
 
 // Results are reported per provider so the settings card that started the action can show them in place.
@@ -788,9 +797,11 @@ bool DesktopController::startCopilotOAuth() {
             const auto code = obj.value("userCode").toString().trimmed();
             if (code.isEmpty()) return;
             QVariantMap state{{"action", "login"}, {"result", "deviceCode"}, {"userCode", code}};
-            if (QUrl(uri).scheme() == QStringLiteral("https")) {
+            const QUrl parsedUri(uri);
+            if (parsedUri.isValid() && parsedUri.scheme() == QStringLiteral("https") &&
+                !parsedUri.host().isEmpty() && parsedUri.userInfo().isEmpty()) {
                 state["verificationUri"] = uri;
-                QDesktopServices::openUrl(QUrl(uri));
+                QDesktopServices::openUrl(parsedUri);
             }
             m_accountStatus["copilot"] = state;
             emit accountStatusChanged();
@@ -895,15 +906,18 @@ bool DesktopController::startOpenRouterOAuth() {
         while (auto *socket = server->nextPendingConnection()) {
             auto req = std::make_shared<QByteArray>();
             connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
+            QTimer::singleShot(3000, socket, [socket] { socket->disconnectFromHost(); });
             connect(socket, &QTcpSocket::readyRead, this, [this, socket, req] {
                 req->append(socket->readAll());
                 if (req->size() > 8192) { socket->disconnectFromHost(); return; }
                 const int endOfLine = req->indexOf("\r\n");
                 if (endOfLine < 0) return;
                 const auto parts = QString::fromLatin1(req->left(endOfLine)).split(' ');
-                const QUrl target = parts.size() >= 2 ? QUrl(parts[1]) : QUrl();
+                const bool isGet = parts.size() >= 2 && parts[0] == QStringLiteral("GET");
+                const QUrl target = isGet ? QUrl(parts[1]) : QUrl();
                 const QString code = QUrlQuery(target).queryItemValue("code").trimmed();
-                const bool validCallback = target.path() == QStringLiteral("/callback") && !code.isEmpty();
+                const bool validCallback = isGet && target.path() == QStringLiteral("/callback") &&
+                    !code.isEmpty() && !m_openrouterVerifier.isEmpty();
                 const QByteArray body = validCallback
                     ? QByteArray("<!doctype html><html><body style=\"font-family:system-ui,sans-serif;padding:32px\">"
                                  "<h2>Signed in</h2><p>You can close this tab and return to AIBar.</p></body></html>")
@@ -912,6 +926,8 @@ bool DesktopController::startOpenRouterOAuth() {
                 const QByteArray response =
                     QByteArray(validCallback ? "HTTP/1.1 200 OK\r\n" : "HTTP/1.1 400 Bad Request\r\n") +
                     "Content-Type: text/html; charset=utf-8\r\n"
+                    "Cache-Control: no-store\r\n"
+                    "Referrer-Policy: no-referrer\r\n"
                     "Connection: close\r\n"
                     "Content-Length: " + QByteArray::number(body.size()) + "\r\n\r\n" + body;
                 socket->write(response);
@@ -943,8 +959,9 @@ void DesktopController::exchangeOpenRouterCode(const QString &code) {
     auto *reply = m_network.post(request, QJsonDocument(body).toJson(QJsonDocument::Compact));
     m_openrouterReply = reply;
     connect(reply, &QNetworkReply::finished, this, [this, reply] {
-        const auto data = reply->readAll();
-        const bool ok = reply->error() == QNetworkReply::NoError;
+        const auto data = reply->read(65536);
+        const int httpStatus = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        const bool ok = reply->error() == QNetworkReply::NoError && httpStatus >= 200 && httpStatus < 300;
         reply->deleteLater();
         if (m_openrouterTimeout) { m_openrouterTimeout->stop(); m_openrouterTimeout->deleteLater(); }
         if (!ok) {

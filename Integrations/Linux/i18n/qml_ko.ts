@@ -824,11 +824,6 @@
         <translation>%1에서 로그아웃할까요?</translation>
     </message>
     <message>
-        <location filename="../qml/SettingsWindow.qml" line="360" />
-        <source>This signs out the provider CLI on this computer.</source>
-        <translation>이 컴퓨터의 공급자 CLI에서 로그아웃합니다.</translation>
-    </message>
-    <message>
         <location filename="../qml/SettingsWindow.qml" line="68" />
         <source>Continue signing in in the terminal window.</source>
         <translation>터미널 창에서 로그인을 계속 진행하세요.</translation>
@@ -901,6 +896,14 @@
         <translation>CLI 로그인</translation>
     </message>
     <message>
+        <source>Sign in with ChatGPT…</source>
+        <translation>ChatGPT 로그인…</translation>
+    </message>
+    <message>
+        <source>Sign in with Claude…</source>
+        <translation>Claude 로그인…</translation>
+    </message>
+    <message>
         <source>Sign in with GitHub…</source>
         <translation>GitHub 로그인…</translation>
     </message>
@@ -957,12 +960,16 @@
         <translation>공급자 CLI 또는 환경 변수(%1)로 연결하세요.</translation>
     </message>
     <message>
+        <source>Detects a running Antigravity app or CLI automatically.</source>
+        <translation>실행 중인 Antigravity 앱이나 CLI를 자동으로 감지합니다.</translation>
+    </message>
+    <message>
         <source>Connect via this provider&apos;s CLI or local configuration.</source>
         <translation>이 공급자의 CLI 또는 로컬 설정으로 연결하세요.</translation>
     </message>
     <message>
-        <source>This removes the connected OpenRouter account from this computer.</source>
-        <translation>이 컴퓨터에 연결된 OpenRouter 계정을 해제합니다.</translation>
+        <source>This removes the saved %1 credentials from this computer.</source>
+        <translation>이 컴퓨터에 저장된 %1 인증 정보를 삭제합니다.</translation>
     </message>
     <message>
         <source>Clear</source>

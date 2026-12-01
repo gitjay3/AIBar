@@ -59,8 +59,16 @@ extension GeminiStatusProbe {
 
         let configURL = try Self.writeCurlRequest(request, to: tempDir)
 
+        #if os(Windows)
+        let env = ProcessInfo.processInfo.environment
+        let systemRoot = env["SystemRoot"] ?? env["WINDIR"] ?? "C:\\Windows"
+        let curlBinary = "\(systemRoot)\\System32\\curl.exe"
+        #else
+        let curlBinary = "/usr/bin/curl"
+        #endif
+
         let result = try await SubprocessRunner.run(
-            binary: "/usr/bin/curl",
+            binary: curlBinary,
             arguments: ["--config", configURL.path],
             environment: TTYCommandRunner.enrichedEnvironment(),
             timeout: max(5, request.timeoutInterval + 2),

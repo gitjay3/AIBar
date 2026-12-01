@@ -55,16 +55,28 @@ ApplicationWindow {
     }
     // Enabled providers first, in display order.
     readonly property var enabledProviderRows: enabledProviders.map(function(id) { return providerMeta(id); })
+    function supportedOnCurrentPlatform(p) {
+        if (!window.isWindows) return true;
+        var id = p.provider;
+        if (id === "cursor" || id === "windsurf" || id === "augment" || id === "zed") return false;
+        var modes = p.sourceModes || [];
+        if (modes.length > 0 && !p.supportsApiKey && !isBrowserOAuth(id)) {
+            var hasNonWeb = modes.some(function(m) { return m !== "auto" && m !== "web"; });
+            if (!hasNonWeb) return false;
+        }
+        return true;
+    }
     // Inactive providers filtered by the search query, with OAuth/sign-in providers surfaced first.
     readonly property var availableProviderRows: {
         var query = providerSearch.trim().toLowerCase();
         var filtered = (desktop.providers || []).filter(function(p) {
             if (enabledProviders.indexOf(p.provider) >= 0) return false;
+            if (!supportedOnCurrentPlatform(p)) return false;
             if (!query) return true;
             return p.provider.toLowerCase().indexOf(query) >= 0 ||
                 String(p.displayName || "").toLowerCase().indexOf(query) >= 0;
         });
-        var priority = {codex: 0, claude: 1, copilot: 2, openrouter: 3, gemini: 4};
+        var priority = {codex: 0, claude: 1, copilot: 2, openrouter: 3, antigravity: 4, gemini: 5, jetbrains: 6};
         return filtered.slice().sort(function(a, b) {
             var pa = priority[a.provider] !== undefined ? priority[a.provider] : 99;
             var pb = priority[b.provider] !== undefined ? priority[b.provider] : 99;
@@ -80,18 +92,28 @@ ApplicationWindow {
     }
     function savedCredential(id) {
         var map = desktop.savedCredentials || {};
-        return map[id] || {hasApiKey: false, hasCookie: false, hasTokenAccounts: false};
+        return map[id] || {hasSession: false, hasApiKey: false, hasCookie: false, hasTokenAccounts: false};
     }
     function isBrowserOAuth(id) {
-        return id === "copilot" || id === "openrouter";
+        return id === "codex" || id === "claude" || id === "copilot" || id === "openrouter";
     }
     function supportsSignIn(id) {
-        return id === "codex" || id === "claude" || id === "copilot" || id === "openrouter" || id === "gemini";
+        if (isBrowserOAuth(id)) return true;
+        if (id === "gemini") return typeof desktop.hasLocalCli === "function" ? !!desktop.hasLocalCli("gemini") : false;
+        return false;
     }
     function supportsSignOut(id) {
         return id === "codex" || id === "claude" || id === "openrouter";
     }
+    function isSignedIn(id) {
+        var cred = savedCredential(id);
+        if (cred.hasSession || cred.hasApiKey || cred.hasTokenAccounts) return true;
+        var entry = providerEntry(id);
+        return !!entry && !entry.failed;
+    }
     function signInButtonLabel(id) {
+        if (id === "codex") return qsTr("Sign in with ChatGPT…");
+        if (id === "claude") return qsTr("Sign in with Claude…");
         if (id === "copilot") return qsTr("Sign in with GitHub…");
         if (id === "openrouter") return qsTr("Sign in with OpenRouter…");
         return qsTr("Sign in…");
@@ -369,6 +391,7 @@ ApplicationWindow {
                             readonly property var oauthState: window.accountState(providerId)
                             readonly property bool hasSignIn: window.supportsSignIn(providerId)
                             readonly property bool hasSignOut: window.supportsSignOut(providerId)
+                            readonly property bool signedIn: window.isSignedIn(providerId)
                             readonly property bool inProgress: window.accountInProgress(providerId)
                             readonly property string title: displayName
                             readonly property string description: onlyShown
@@ -483,14 +506,14 @@ ApplicationWindow {
                                         textFormat: Text.PlainText
                                     }
                                     Label {
-                                        visible: !!activeRow.cred.hasTokenAccounts || !!activeRow.cred.hasApiKey
+                                        visible: !!activeRow.cred.hasSession || !!activeRow.cred.hasTokenAccounts || !!activeRow.cred.hasApiKey
                                         text: qsTr("Account linked")
                                         color: window.okColor
                                         font.pixelSize: 11
                                     }
                                 }
 
-                                // OAuth / CLI sign-in and sign-out controls (no manual paste inputs)
+                                // OAuth sign-in and sign-out controls (no manual paste inputs)
                                 Flow {
                                     visible: activeRow.hasSignIn
                                     Layout.fillWidth: true
@@ -501,8 +524,7 @@ ApplicationWindow {
                                         onClicked: desktop.accountAction(activeRow.providerId, "login")
                                     }
                                     Button {
-                                        visible: activeRow.hasSignOut && !activeRow.inProgress &&
-                                            (activeRow.providerId !== "openrouter" || !!activeRow.cred.hasApiKey)
+                                        visible: activeRow.hasSignOut && !activeRow.inProgress && activeRow.signedIn
                                         text: qsTr("Sign out…")
                                         onClicked: { signOut.provider = activeRow.providerId; signOut.open(); }
                                     }
@@ -561,9 +583,13 @@ ApplicationWindow {
                                 // Clean non-paste guidance for providers without interactive OAuth/CLI sign-in
                                 Label {
                                     visible: !activeRow.hasSignIn
-                                    text: activeRow.meta.envVars && activeRow.meta.envVars.length
-                                        ? qsTr("Connect via provider CLI or environment variable (%1).").arg(activeRow.meta.envVars.join(", "))
-                                        : qsTr("Connect via this provider's CLI or local configuration.")
+                                    text: activeRow.providerId === "antigravity"
+                                        ? qsTr("Detects a running Antigravity app or CLI automatically.")
+                                        : activeRow.meta.setupHint
+                                            ? activeRow.meta.setupHint
+                                            : activeRow.meta.envVars && activeRow.meta.envVars.length
+                                                ? qsTr("Connect via provider CLI or environment variable (%1).").arg(activeRow.meta.envVars.join(", "))
+                                                : qsTr("Connect via this provider's CLI or local configuration.")
                                     color: window.secondaryText
                                     font.pixelSize: 11
                                     wrapMode: Text.Wrap
@@ -812,9 +838,7 @@ ApplicationWindow {
             Button { text: qsTr("Sign Out"); DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole }
         }
         Label {
-            text: signOut.provider === "openrouter"
-                ? qsTr("This removes the connected OpenRouter account from this computer.")
-                : qsTr("This signs out the provider CLI on this computer.")
+            text: qsTr("This removes the saved %1 credentials from this computer.").arg(Usage.providerName(signOut.provider))
             wrapMode: Text.Wrap; width: signOut.availableWidth
         }
         onAccepted: desktop.accountAction(provider, "logout")

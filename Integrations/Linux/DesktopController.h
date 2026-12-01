@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QHash>
 #include <QJSEngine>
 #include <QJsonArray>
 #include <QJsonObject>
@@ -45,6 +46,7 @@ public:
     Q_INVOKABLE bool setLaunchAtLogin(bool enabled);
     Q_INVOKABLE bool accountAction(const QString &provider, const QString &action);
     Q_INVOKABLE void cancelAccountAction(const QString &provider);
+    Q_INVOKABLE bool hasLocalCli(const QString &provider) const;
     Q_INVOKABLE void copyText(const QString &text);
     Q_INVOKABLE void openExternalUrl(const QString &url);
     QVariantList entries() const { return m_entries; }
@@ -82,10 +84,15 @@ private:
     QJSValue m_usageModel, m_noticeModel, m_noticeState;
     QProcess m_usage, m_cost, m_catalog, m_creds, m_copilotAuth;
     QNetworkAccessManager m_network;
-    QPointer<QTcpServer> m_openrouterServer;
-    QPointer<QNetworkReply> m_openrouterReply;
-    QPointer<QTimer> m_openrouterTimeout;
-    QString m_openrouterVerifier;
+    struct PkceSession {
+        QString verifier;
+        QString state;
+        QString redirectUri;
+        QPointer<QTcpServer> server;
+        QPointer<QNetworkReply> reply;
+        QPointer<QTimer> timeout;
+    };
+    QHash<QString, PkceSession> m_pkceSessions;
     QVariantList m_providers, m_batchEntries;
     QStringList m_pendingProviders;
     QString m_currentProvider;
@@ -93,11 +100,16 @@ private:
     void nextProvider();
     void loadProviders();
     void loadSavedCredentials();
+    void mergeLocalSessions(QVariantMap &saved) const;
     void updateLabels();
     bool startCopilotOAuth();
-    bool startOpenRouterOAuth();
-    void stopOpenRouterOAuth();
-    void exchangeOpenRouterCode(const QString &code);
+    bool startPkceOAuth(const QString &provider);
+    void stopPkceOAuth(const QString &provider);
+    void exchangePkceCode(const QString &provider, const QString &code, const QString &state);
+    bool saveCodexCredentials(const QJsonObject &tokens);
+    bool saveClaudeCredentials(const QJsonObject &tokens);
+    bool clearCodexCredentials();
+    bool clearClaudeCredentials();
     void persistOpenRouterKey(const QString &apiKey);
     bool clearOpenRouterKey();
     QTimer m_poll, m_clock;

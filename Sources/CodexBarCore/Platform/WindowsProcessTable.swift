@@ -52,6 +52,28 @@ enum WindowsProcessTable {
         return String(decoding: buffer.prefix(Int(size)), as: UTF16.self)
     }
 
+    /// PIDs whose executable image name matches an Antigravity language server or CLI binary.
+    /// Runs in ~1ms via Toolhelp32 so callers avoid spawning PowerShell when Antigravity isn't running.
+    static func antigravityCandidatePIDs() -> [Int] {
+        var pids: [Int] = []
+        self.forEachProcess { entry in
+            let name = withUnsafeBytes(of: entry.szExeFile) { raw -> String in
+                let chars = raw.bindMemory(to: WCHAR.self)
+                let length = chars.firstIndex(of: 0) ?? chars.count
+                return String(decoding: chars.prefix(length), as: UTF16.self).lowercased()
+            }
+            if name.hasPrefix("language_server") ||
+                name.hasPrefix("language-server") ||
+                name == "agy.exe" ||
+                name == "antigravity-cli.exe" ||
+                name == "antigravity_cli.exe"
+            {
+                pids.append(Int(entry.th32ProcessID))
+            }
+        }
+        return pids
+    }
+
     private static func forEachProcess(_ body: (PROCESSENTRY32W) -> Void) {
         let snapshot = CreateToolhelp32Snapshot(DWORD(TH32CS_SNAPPROCESS), 0)
         guard let snapshot, snapshot != INVALID_HANDLE_VALUE else { return }

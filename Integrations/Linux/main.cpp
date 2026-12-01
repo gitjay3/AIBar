@@ -79,13 +79,17 @@ int main(int argc, char **argv) {
     }
 #endif
     QCommandLineParser parser;
+#ifdef Q_OS_WIN
+    parser.setApplicationDescription("AIBar for Windows · Qt tray app");
+#else
     parser.setApplicationDescription("CodexBar desktop for Linux · Qt windows and optional tray");
+#endif
     parser.addHelpOption(); parser.addVersionOption();
     for (const auto &name : {"snapshot", "refresh", "settings", "spending", "usage", "quick-view", "quit", "background", "no-tray"})
         parser.addOption(QCommandLineOption(name, QString("%1 the running desktop app").arg(name)));
     parser.addOption(QCommandLineOption("autostart", "Set login startup: enable, disable, status", "action"));
     parser.addOption(QCommandLineOption("configure", "Update desktop settings through local IPC", "json"));
-    parser.addOption(QCommandLineOption("cli", "CodexBar CLI executable for a new instance", "path"));
+    parser.addOption(QCommandLineOption("cli", QString("%1 CLI executable for a new instance").arg(kAppBrand), "path"));
     parser.addOption(QCommandLineOption("with-spending", "With --snapshot, refresh local spending when its cache is stale"));
     parser.process(*application);
 #ifdef Q_OS_WIN
@@ -131,14 +135,14 @@ int main(int argc, char **argv) {
         std::fwrite(reply.constData(), 1, reply.size(), stdout);
         return QJsonDocument::fromJson(reply).object().value("ok").toBool(true) ? 0 : 1;
     }
-    if (clientOnly) { std::fputs("CodexBar desktop is not running\n", stderr); return 1; }
+    if (clientOnly) { std::fprintf(stderr, "%s is not running\n", kAppBrand); return 1; }
     QLockFile lock(runtime + "/desktop.lock");
     if (!lock.tryLock(0)) {
         // Another launch may still be loading QML. Never remove its live socket.
         for (int attempt = 0; attempt < 10 && reply.isEmpty(); ++attempt) {
             QThread::msleep(100); reply = request(socketPath, message);
         }
-        if (reply.isEmpty()) { std::fputs("CodexBar is already starting; retry shortly\n", stderr); return 1; }
+        if (reply.isEmpty()) { std::fprintf(stderr, "%s is already starting; retry shortly\n", kAppBrand); return 1; }
         return 0;
     }
     application.reset();
@@ -168,6 +172,7 @@ int main(int argc, char **argv) {
     installLanguage("system");
     DesktopController controller(cli);
     if (!controller.listen(socketPath)) { std::fputs("Cannot start local IPC\n", stderr); return 1; }
+#ifndef Q_OS_WIN
     QPalette systemPalette = app.palette();
     bool themeApplied = false;
     auto updateTheme = [&] {
@@ -202,6 +207,7 @@ int main(int argc, char **argv) {
     QObject::connect(&themeTimer, &QTimer::timeout, &app, updateTheme);
     QObject::connect(&controller, &DesktopController::settingsChanged, &app, updateTheme);
     themeTimer.start(10000); updateTheme();
+#endif
     QQmlApplicationEngine engine;
     // Language: "system" follows the Windows/desktop locale; English is the source language.
     auto applyLanguage = [&] {

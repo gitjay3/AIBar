@@ -1118,6 +1118,28 @@ public struct AntigravityStatusProbe: Sendable {
             return ProcessEntry(pid: Int(pid), command: command, executablePath: executablePath)
         }
         return try self.processInfos(fromEntries: entries, scope: scope)
+        #elseif os(Windows)
+        let candidatePIDs = WindowsProcessTable.antigravityCandidatePIDs()
+        guard !candidatePIDs.isEmpty else {
+            throw AntigravityStatusProbeError.notRunning
+        }
+        let env = ProcessInfo.processInfo.environment
+        let systemRoot = env["SystemRoot"] ?? env["WINDIR"] ?? "C:\\Windows"
+        let powershell = "\(systemRoot)\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"
+        let filter = candidatePIDs.map { "ProcessId = \($0)" }.joined(separator: " OR ")
+        let result = try await SubprocessRunner.run(
+            binary: powershell,
+            arguments: [
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                "Get-CimInstance Win32_Process -Filter '\(filter)' | Where-Object { $_.CommandLine } | ForEach-Object { \"$($_.ProcessId) $($_.CommandLine)\" }",
+            ],
+            environment: env,
+            timeout: timeout,
+            label: "antigravity-ps")
+
+        return try Self.processInfos(fromProcessListOutput: result.stdout, scope: scope)
         #else
         let env = ProcessInfo.processInfo.environment
         let result = try await SubprocessRunner.run(
@@ -1258,7 +1280,7 @@ public struct AntigravityStatusProbe: Sendable {
     }
 
     private static func isLanguageServerCommandLine(_ lowerCommand: String) -> Bool {
-        let pattern = #"(^|[/\\])language(?:_|-)server(?:[_-][a-z0-9]+)*(?:\.exe)?(\s|$)"#
+        let pattern = #"(^|[/\\"])language(?:_|-)server(?:[_-][a-z0-9]+)*(?:\.exe)?["']?(\s|$)"#
         return lowerCommand.range(of: pattern, options: .regularExpression) != nil
     }
 
@@ -1267,11 +1289,11 @@ public struct AntigravityStatusProbe: Sendable {
     /// and under a different process name. Match it so usage can be probed when
     /// only the CLI is running.
     private static func isAntigravityCLICommandLine(_ lowerCommand: String) -> Bool {
-        let cliPathPattern = #"(^|[/\\])(antigravity-cli|antigravity_cli)([\s/\\]|$)"#
+        let cliPathPattern = #"(^|[/\\"])(antigravity-cli|antigravity_cli)(?:\.exe)?["']?([\s/\\]|$)"#
         if lowerCommand.range(of: cliPathPattern, options: .regularExpression) != nil {
             return true
         }
-        let agyPattern = #"(^|[/\\])agy(\s|$)"#
+        let agyPattern = #"(^|[/\\"])agy(?:\.exe)?["']?(\s|$)"#
         return lowerCommand.range(of: agyPattern, options: .regularExpression) != nil
     }
 

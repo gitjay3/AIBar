@@ -49,11 +49,49 @@ enum ProcNetTCPListeningPortParser {
     }
 }
 
+/// Parses Windows `netstat.exe -ano` output to recover TCP listening ports owned by a PID.
+enum WindowsNetstatListeningPortParser {
+    static func listeningPorts(_ output: String, pid: Int) -> [Int] {
+        var ports: Set<Int> = []
+        let targetPID = String(pid)
+        for rawLine in output.split(whereSeparator: \.isNewline) {
+            let columns = rawLine.split(whereSeparator: \.isWhitespace)
+            guard columns.count >= 5,
+                  columns[0].caseInsensitiveCompare("TCP") == .orderedSame,
+                  columns[3].caseInsensitiveCompare("LISTENING") == .orderedSame,
+                  columns[4] == targetPID
+            else { continue }
+            let localAddress = columns[1]
+            guard let separator = localAddress.lastIndex(of: ":"),
+                  let port = Int(localAddress[localAddress.index(after: separator)...]),
+                  (1...Int(UInt16.max)).contains(port)
+            else { continue }
+            ports.insert(port)
+        }
+        return ports.sorted()
+    }
+}
+
 extension AntigravityStatusProbe {
     /// Resolves the TCP ports the process `pid` is listening on.
     static func listeningPorts(pid: Int, timeout: TimeInterval) async throws -> [Int] {
         #if canImport(Darwin)
         let ports = DarwinProcessEnumerator.listeningTCPPorts(pid: Int32(pid))
+        if ports.isEmpty {
+            throw AntigravityStatusProbeError.portDetectionFailed("no listening ports found")
+        }
+        return ports
+        #elseif os(Windows)
+        let env = ProcessInfo.processInfo.environment
+        let systemRoot = env["SystemRoot"] ?? env["WINDIR"] ?? "C:\\Windows"
+        let netstat = "\(systemRoot)\\System32\\netstat.exe"
+        let result = try await SubprocessRunner.run(
+            binary: netstat,
+            arguments: ["-ano"],
+            environment: env,
+            timeout: timeout,
+            label: "antigravity-netstat")
+        let ports = WindowsNetstatListeningPortParser.listeningPorts(result.stdout, pid: pid)
         if ports.isEmpty {
             throw AntigravityStatusProbeError.portDetectionFailed("no listening ports found")
         }

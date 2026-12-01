@@ -79,9 +79,15 @@ The repository's default branch is `windows-port`, so the dispatch button exists
 - Style: FluentWinUI3 (Linux keeps Fusion).
 - Login startup: the current user's `HKCU\...\CurrentVersion\Run` value `AIBar`.
 - Notifications: tray balloon/toast messages instead of the freedesktop service.
-- Sign in / Sign out: GitHub Copilot (OAuth device flow) and OpenRouter (loopback OAuth PKCE) sign in through the
-  default browser directly from Settings; `codex`, `claude`, and `gemini` (`.cmd` npm shims included) open in Windows
-  Terminal, or `cmd.exe` when Windows Terminal is missing. Live status and feedback appear in each enabled provider card.
+- Sign in / Sign out: Codex (`auth.openai.com` loopback PKCE), Claude (`claude.ai` loopback PKCE), GitHub Copilot
+  (OAuth device flow), and OpenRouter (loopback OAuth PKCE) sign in through the default browser directly from Settings
+  without requiring external provider CLIs. Sign out removes saved local credentials in-app and is only shown when a
+  provider is signed in or has saved credentials. Gemini shows its terminal sign-in button only when `gemini` CLI is
+  installed. Live status and feedback appear in each enabled provider card.
+- Windows provider support: `antigravity` (PowerShell process scan + `netstat` port detection), `jetbrains`
+  (`%APPDATA%` / `%LOCALAPPDATA%`), and `gemini` (`curl.exe`) run natively on Windows. Pure macOS-only providers
+  (browser-cookie-only and macOS-app-only probes such as Cursor, Windsurf, Augment, and Zed) are hidden from
+  **Add providers** on Windows.
 - The default CLI setting resolves to the `aibar-cli.exe` next to the tray app (and falls back to `codexbar.exe` for legacy configs).
 - IPC: a named pipe `codexbar-desktop-<user name>`; the instance lock lives under `%LOCALAPPDATA%\codexbar-desktop`.
 - The CLI puts itself in a kill-on-close job object, so provider CLIs it starts end with it, including when the

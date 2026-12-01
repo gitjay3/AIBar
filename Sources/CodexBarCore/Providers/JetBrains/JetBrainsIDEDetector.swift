@@ -84,6 +84,12 @@ public enum JetBrainsIDEDetector {
             "\(homeDir)/Library/Application Support/JetBrains",
             "\(homeDir)/Library/Application Support/Google",
         ]
+        #elseif os(Windows)
+        let appData = ProcessInfo.processInfo.environment["APPDATA"] ?? "\(homeDir)\\AppData\\Roaming"
+        return [
+            "\(appData)\\JetBrains",
+            "\(appData)\\Google",
+        ]
         #else
         return [
             "\(homeDir)/.config/JetBrains",

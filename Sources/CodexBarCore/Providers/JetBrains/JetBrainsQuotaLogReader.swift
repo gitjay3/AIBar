@@ -27,6 +27,15 @@ enum JetBrainsQuotaLogReader {
         #if os(macOS)
         let configRoots = ["\(homeDirectory)/Library/Application Support/\(vendor)"]
         let logRoot = "\(homeDirectory)/Library/Logs/\(vendor)"
+        #elseif os(Windows)
+        let env = ProcessInfo.processInfo.environment
+        let appData = env["APPDATA"] ?? "\(homeDirectory)\\AppData\\Roaming"
+        let localAppData = env["LOCALAPPDATA"] ?? "\(homeDirectory)\\AppData\\Local"
+        let configRoots = [
+            URL(fileURLWithPath: "\(appData)\\\(vendor)").standardizedFileURL.path,
+            URL(fileURLWithPath: "\(localAppData)\\\(vendor)").standardizedFileURL.path,
+        ]
+        let logRoot = "\(localAppData)\\\(vendor)"
         #else
         let configRoots = ["\(homeDirectory)/.config/\(vendor)", "\(homeDirectory)/.local/share/\(vendor)"]
         let logRoot = "\(homeDirectory)/.cache/\(vendor)"

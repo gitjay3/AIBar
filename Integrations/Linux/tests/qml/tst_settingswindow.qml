@@ -202,8 +202,8 @@ TestCase {
         compare(codex.feedbackText, "");
         compare(codex.descriptionColor, view.secondaryText);
 
-        // A missing CLI is reported inside the enabled provider card, not at the top of the page.
-        var signInBtn = buttonByText(codex, "Sign in…");
+        // Feedback is reported inside the enabled provider card, not at the top of the page.
+        var signInBtn = buttonByText(codex, "Sign in with ChatGPT…");
         verify(signInBtn);
         signInBtn.clicked();
         verify(codex.feedbackText.indexOf("Codex CLI") >= 0);
@@ -215,6 +215,35 @@ TestCase {
         signInBtn.clicked();
         compare(codex.feedbackText, "Continue signing in in the terminal window.");
         compare(codex.descriptionColor, view.secondaryText);
+    }
+
+    function test_signOutButtonHiddenWhenSignedOutAndShownWhenLinked() {
+        desktop.settings = Object.assign({}, desktop.settings, {provider: "custom", providerOrder: ["codex", "claude", "openrouter"]});
+        desktop.entries = [];
+        desktop.savedCredentials = {};
+        var view = createTemporaryObject(settingsComponent, testCase, {visible: true, pane: 1});
+        verify(view);
+        var codex = providerRow(view.contentItem, "codex");
+        var claude = providerRow(view.contentItem, "claude");
+        var openrouter = providerRow(view.contentItem, "openrouter");
+        verify(codex && claude && openrouter);
+        verify(buttonByText(codex, "Sign in with ChatGPT…"));
+        verify(buttonByText(claude, "Sign in with Claude…"));
+        verify(buttonByText(openrouter, "Sign in with OpenRouter…"));
+
+        // Sign out must not be visible or actionable when not signed in.
+        compare(buttonByText(codex, "Sign out…"), null);
+        compare(buttonByText(claude, "Sign out…"), null);
+        compare(buttonByText(openrouter, "Sign out…"), null);
+
+        // Once a local session or active connection exists, Sign out becomes visible for that provider only.
+        desktop.savedCredentials = {codex: {hasSession: true}};
+        verify(buttonByText(codex, "Sign out…"));
+        compare(buttonByText(claude, "Sign out…"), null);
+
+        desktop.entries = [{provider: "claude", failed: false, plan: "Pro", accountLabel: "", source: "oauth", windows: []}];
+        verify(buttonByText(claude, "Sign out…"));
+        compare(buttonByText(openrouter, "Sign out…"), null);
     }
 
     function test_oauthDeviceFlowAndPkceSignInWithoutPasteInputs() {

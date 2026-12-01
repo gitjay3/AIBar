@@ -115,7 +115,13 @@ public struct RemoteCodexCostFetcher: Sendable {
 
     public init() {
         self.runner = { arguments, environment, maximumOutputBytes in
-            let binary = ["/usr/bin/ssh", "/bin/ssh"].first {
+            #if os(Windows)
+            let systemRoot = environment["SystemRoot"] ?? environment["WINDIR"] ?? "C:\\Windows"
+            let candidates = ["\(systemRoot)\\System32\\OpenSSH\\ssh.exe"]
+            #else
+            let candidates = ["/usr/bin/ssh", "/bin/ssh"]
+            #endif
+            let binary = candidates.first {
                 FileManager.default.isExecutableFile(atPath: $0)
             }
             guard let binary else { throw RemoteCodexCostError.unavailable }

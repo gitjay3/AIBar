@@ -60,7 +60,7 @@ ApplicationWindow {
         Label {
             Layout.fillWidth: true; wrapMode: Text.Wrap
             visible: window.selectedTab === 0
-            text: desktop.error || (desktop.busy ? qsTr("Refreshing usage…") : desktop.stale ? qsTr("Usage is out of date") :
+            text: desktop.error || (desktop.busy ? qsTr("Refreshing usage…") :
                 desktop.updated ? qsTr("Updated %1").arg(desktop.updated) : qsTr("Waiting for usage…"))
         }
         ScrollView {

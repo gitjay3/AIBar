@@ -44,14 +44,43 @@ Frame {
                 RowLayout {
                     Layout.fillWidth: true
                     Label { text: modelData.label; Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText }
-                    Label { text: Usage.quotaValue(modelData.remaining, desktop.settings.quotaDisplay) + "% " + (desktop.settings.quotaDisplay === "used" ? "used" : "left"); font.bold: true }
+                    Label {
+                        text: (desktop.settings.quotaDisplay === "used" ? qsTr("%1% used") : qsTr("%1% left"))
+                            .arg(Usage.quotaValue(modelData.remaining, desktop.settings.quotaDisplay))
+                        font.bold: true
+                    }
                 }
                 ProgressBar { Layout.fillWidth: true; from: 0; to: 100; value: Usage.quotaValue(modelData.remaining, desktop.settings.quotaDisplay); palette.highlight: desktop.settings.warningColors && modelData.remaining <= desktop.settings.notifyThreshold ? "#d97732" : root.accent }
                 Label { text: Usage.resetText(modelData.resetsAt, clock.now, desktop.settings.resetDisplay); opacity: 0.65; Layout.fillWidth: true; wrapMode: Text.Wrap }
                 Label { text: modelData.pace || ""; visible: desktop.settings.showPace && text !== ""; Layout.fillWidth: true; wrapMode: Text.Wrap; opacity: 0.7 }
             }
         }
-        Label { text: "Credits: " + root.entry.credits; visible: root.entry.credits !== null && root.entry.credits !== undefined }
+        Label {
+            text: qsTr("Credits") + ": " + qsTr("%1 remaining").arg(String(root.entry.credits))
+            visible: root.entry.credits !== null && root.entry.credits !== undefined
+        }
+        Label {
+            readonly property var extra: root.entry.extraUsage || null
+            readonly property string amountText: {
+                if (!extra) return "";
+                var cur = extra.currency || "USD";
+                var fmt = function(v) { return cur && cur !== "USD" ? Number(v).toFixed(2) + " " + cur : Usage.money(v); };
+                var out = "";
+                if (extra.balance !== null && extra.balance !== undefined)
+                    out = qsTr("Balance") + ": " + qsTr("%1 remaining").arg(fmt(extra.balance));
+                else if (extra.used !== null && extra.used !== undefined && extra.limit !== null && extra.limit !== undefined)
+                    out = qsTr("Extra usage") + ": " + fmt(extra.used) + " / " + fmt(extra.limit);
+                else if (extra.used !== null && extra.used !== undefined)
+                    out = qsTr("Extra usage") + ": " + fmt(extra.used);
+                if (out && extra.period) out += " · " + extra.period;
+                return out;
+            }
+            text: amountText
+            visible: amountText !== ""
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            textFormat: Text.PlainText
+        }
         Repeater {
             model: root.entry.details || []
             ColumnLayout {

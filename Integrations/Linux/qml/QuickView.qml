@@ -86,6 +86,24 @@ ApplicationWindow {
         return Usage.providerName(id);
     }
 
+    function formatExtraAmount(amount, currency) {
+        if (currency && currency !== "USD") return Number(amount).toFixed(2) + " " + currency;
+        return Usage.money(amount);
+    }
+    function extraUsageText(extra) {
+        if (!extra) return "";
+        var cur = extra.currency || "USD";
+        var text = "";
+        if (extra.balance !== null && extra.balance !== undefined)
+            text = qsTr("%1 remaining").arg(formatExtraAmount(extra.balance, cur));
+        else if (extra.used !== null && extra.used !== undefined && extra.limit !== null && extra.limit !== undefined)
+            text = formatExtraAmount(extra.used, cur) + " / " + formatExtraAmount(extra.limit, cur);
+        else if (extra.used !== null && extra.used !== undefined)
+            text = formatExtraAmount(extra.used, cur);
+        if (text && extra.period) text += " · " + extra.period;
+        return text;
+    }
+
     function costFor(provider) {
         for (var i = 0; i < desktop.spending.length; ++i) {
             if (desktop.spending[i].provider === provider) return desktop.spending[i];
@@ -414,8 +432,8 @@ ApplicationWindow {
                         font.pixelSize: 20; font.weight: Font.DemiBold
                     }
                     Label {
-                        text: desktop.busy ? qsTr("Refreshing usage…") : desktop.stale ?
-                            qsTr("Usage may be out of date") : desktop.updated ? qsTr("Updated %1").arg(desktop.updated) : qsTr("Waiting for usage…")
+                        text: desktop.busy ? qsTr("Refreshing usage…") :
+                            desktop.updated ? qsTr("Updated %1").arg(desktop.updated) : qsTr("Waiting for usage…")
                         color: window.secondaryText; font.pixelSize: 12
                     }
                     Repeater {
@@ -502,8 +520,8 @@ ApplicationWindow {
                         width: parent.width
                         Label {
                             visible: !window.selectedEntry || !window.selectedEntry.error || desktop.busy || !!desktop.updated
-                            text: desktop.busy ? qsTr("Refreshing usage…") : desktop.stale ?
-                                qsTr("Usage may be out of date") : desktop.updated ? qsTr("Updated %1").arg(desktop.updated) : qsTr("Waiting for usage…")
+                            text: desktop.busy ? qsTr("Refreshing usage…") :
+                                desktop.updated ? qsTr("Updated %1").arg(desktop.updated) : qsTr("Waiting for usage…")
                             color: window.secondaryText; font.pixelSize: 12
                             Layout.fillWidth: true; elide: Text.ElideRight
                         }
@@ -568,6 +586,24 @@ ApplicationWindow {
                         Label {
                             text: window.selectedEntry ? qsTr("%1 remaining").arg(String(window.selectedEntry.credits)) : ""
                             color: window.secondaryText; font.pixelSize: 13
+                        }
+                    }
+                    ColumnLayout {
+                        readonly property var extra: window.selectedEntry ? window.selectedEntry.extraUsage : null
+                        readonly property string summaryText: window.extraUsageText(extra)
+                        visible: summaryText !== ""
+                        width: parent.width
+                        spacing: 9
+                        Rectangle { Layout.fillWidth: true; height: 1; color: window.dividerColor }
+                        Label {
+                            text: parent.extra && parent.extra.balance !== null && parent.extra.balance !== undefined
+                                ? qsTr("Balance") : qsTr("Extra usage")
+                            color: window.primaryText; font.pixelSize: 15; font.weight: Font.DemiBold
+                        }
+                        Label {
+                            text: parent.summaryText
+                            color: window.secondaryText; font.pixelSize: 13
+                            Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
                         }
                     }
                     ColumnLayout {

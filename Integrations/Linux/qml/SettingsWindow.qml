@@ -103,7 +103,7 @@ ApplicationWindow {
         return false;
     }
     function supportsSignOut(id) {
-        return id === "codex" || id === "claude" || id === "openrouter";
+        return id === "codex" || id === "claude" || id === "openrouter" || id === "gemini";
     }
     function isSignedIn(id) {
         var cred = savedCredential(id);
@@ -168,9 +168,12 @@ ApplicationWindow {
         if (!state) return fallback;
         switch (state.result) {
         case "started":
+            if (state.action === "install")
+                return qsTr("Continue installation in the terminal window, then click Refresh now.");
             return state.action === "logout"
                 ? qsTr("Continue signing out in the terminal window.")
                 : qsTr("Continue signing in in the terminal window.");
+        case "installPageOpened": return qsTr("Opened the official download page in your browser.");
         case "pending": return qsTr("Starting sign-in…");
         case "deviceCode": return qsTr("Enter this code in your browser to finish signing in.");
         case "oauthPending": return qsTr("Continue signing in in your browser.");
@@ -186,7 +189,7 @@ ApplicationWindow {
     }
     function accountFailed(provider) {
         const state = accountState(provider);
-        return !!state && ["started", "pending", "deviceCode", "oauthPending", "authorized", "signedOut", "cancelled"].indexOf(state.result) < 0;
+        return !!state && ["started", "installPageOpened", "pending", "deviceCode", "oauthPending", "authorized", "signedOut", "cancelled"].indexOf(state.result) < 0;
     }
     function accountSucceeded(provider) {
         const state = accountState(provider);
@@ -492,15 +495,32 @@ ApplicationWindow {
                                     }
                                 }
 
-                                // OAuth sign-in and sign-out controls (no manual paste inputs)
+                                // OAuth / CLI sign-in, install, and redetect controls (no manual paste inputs)
                                 Flow {
-                                    visible: activeRow.hasSignIn
+                                    visible: activeRow.hasSignIn || activeRow.providerId === "antigravity" || activeRow.providerId === "gemini"
                                     Layout.fillWidth: true
                                     spacing: 8
                                     Button {
+                                        visible: activeRow.hasSignIn
                                         text: window.signInButtonLabel(activeRow.providerId)
                                         enabled: !activeRow.inProgress
                                         onClicked: desktop.accountAction(activeRow.providerId, "login")
+                                    }
+                                    Button {
+                                        visible: activeRow.providerId === "antigravity"
+                                        text: qsTr("Redetect")
+                                        enabled: !desktop.busy
+                                        onClicked: desktop.refresh()
+                                    }
+                                    Button {
+                                        visible: activeRow.providerId === "antigravity" && activeRow.conn.state !== "ok"
+                                        text: qsTr("Install Antigravity…")
+                                        onClicked: desktop.accountAction("antigravity", "install")
+                                    }
+                                    Button {
+                                        visible: activeRow.providerId === "gemini" && !activeRow.hasSignIn
+                                        text: qsTr("Install Gemini CLI…")
+                                        onClicked: desktop.accountAction("gemini", "install")
                                     }
                                     Button {
                                         visible: activeRow.hasSignOut && !activeRow.inProgress && activeRow.signedIn

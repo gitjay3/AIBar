@@ -1,8 +1,6 @@
 import Foundation
 #if canImport(Darwin)
-#if canImport(CoreFoundation)
 import CoreFoundation
-#endif
 #endif
 
 /// A shallow view at the same object boundaries as the JSON parser's conditional dictionary casts.

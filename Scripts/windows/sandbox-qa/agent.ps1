@@ -93,7 +93,7 @@ while ($true) {
             }
             "state" {
                 $processes = Get-CimInstance Win32_Process |
-                    Where-Object { $_.Name -match "^(cmd|codex|claude|conhost|WindowsTerminal)" } |
+                    Where-Object { $_.Name -match "^(cmd|gemini|agy|conhost|WindowsTerminal)" } |
                     ForEach-Object { "$($_.ProcessId) $($_.Name) $($_.CommandLine)" }
                 $result = "windows:`n" + ([SandboxInput]::Windows([uint32]$app.Id) -join "`n") +
                     "`nalive: $(-not $app.HasExited)`nsettings:`n" + (Get-Content "$config\linux.json" -Raw) +

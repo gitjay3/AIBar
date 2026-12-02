@@ -63,11 +63,11 @@ TestCase {
         compare(view.visible, false);
     }
 
-    function test_overviewShowsProviderFailureGuidance() {
+    function test_selectedViewShowsProviderFailureGuidance() {
         var previousEntries = desktop.entries;
         try {
             desktop.entries = Usage.rows(JSON.stringify({provider: "codex", error: {kind: "provider", code: 2}}), false);
-            view.selectedIndex = -1;
+            view.selectedIndex = 0;
             tryVerify(function() { return shown("The provider CLI was not found. Install it and try again."); });
         } finally {
             desktop.entries = previousEntries;
@@ -170,6 +170,42 @@ TestCase {
             verify(shown("!"));
         } finally {
             desktop.entries = previousEntries;
+        }
+    }
+
+    function test_collapsibleExtraDetails() {
+        const previousEntries = desktop.entries;
+        try {
+            desktop.entries = Usage.rows(JSON.stringify([
+                {
+                    provider: "codex",
+                    usage: {primary: {usedPercent: 20}},
+                    credits: {remaining: 15.5},
+                    extraUsage: {used: 4.2, limit: 20, currency: "USD"},
+                },
+                {
+                    provider: "claude",
+                    usage: {primary: {usedPercent: 10}},
+                },
+            ]), false);
+            view.setPinned(false);
+            view.selectedIndex = 0;
+            const toggle = findChild(view.contentItem, "extraDetailsToggle");
+            const body = findChild(view.contentItem, "extraDetailsBody");
+            verify(toggle !== null && toggle.visible);
+            verify(body !== null && !body.visible);
+            compare(view.extraDetailsExpanded, false);
+
+            toggle.clicked();
+            compare(view.extraDetailsExpanded, true);
+            verify(body.visible);
+
+            view.selectedIndex = 1;
+            compare(view.extraDetailsExpanded, false);
+            verify(!toggle.visible);
+        } finally {
+            desktop.entries = previousEntries;
+            view.selectedIndex = 0;
         }
     }
 }

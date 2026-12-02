@@ -65,7 +65,9 @@ ApplicationWindow {
         if (!value) pinButton.forceActiveFocus();
         else expandButton.forceActiveFocus();
     }
-    property int selectedIndex: 0 // -1 is Overview; entries may include multiple accounts.
+    property int selectedIndex: 0 // Entries may include multiple accounts.
+    property bool extraDetailsExpanded: false
+    onSelectedIndexChanged: extraDetailsExpanded = false
     readonly property var selectedEntry: selectedIndex >= 0 && selectedIndex < desktop.entries.length ?
         desktop.entries[selectedIndex] : null
     readonly property var selectedCost: selectedEntry ? costFor(selectedEntry.provider) : null
@@ -84,24 +86,6 @@ ApplicationWindow {
             if (list[i].provider === id && list[i].displayName) return list[i].displayName;
         }
         return Usage.providerName(id);
-    }
-
-    function formatExtraAmount(amount, currency) {
-        if (currency && currency !== "USD") return Number(amount).toFixed(2) + " " + currency;
-        return Usage.money(amount);
-    }
-    function extraUsageText(extra) {
-        if (!extra) return "";
-        var cur = extra.currency || "USD";
-        var text = "";
-        if (extra.balance !== null && extra.balance !== undefined)
-            text = qsTr("%1 remaining").arg(formatExtraAmount(extra.balance, cur));
-        else if (extra.used !== null && extra.used !== undefined && extra.limit !== null && extra.limit !== undefined)
-            text = formatExtraAmount(extra.used, cur) + " / " + formatExtraAmount(extra.limit, cur);
-        else if (extra.used !== null && extra.used !== undefined)
-            text = formatExtraAmount(extra.used, cur);
-        if (text && extra.period) text += " · " + extra.period;
-        return text;
     }
 
     function costFor(provider) {
@@ -317,7 +301,6 @@ ApplicationWindow {
         }
 
         Flickable {
-            id: switcher
             Layout.fillWidth: true
             Layout.preferredHeight: 69
             clip: true
@@ -422,79 +405,6 @@ ApplicationWindow {
                     wrapMode: Text.Wrap
                 }
 
-                ColumnLayout {
-                    visible: window.selectedIndex === -1 && desktop.entries.length > 0
-                    x: 20; width: parent.width - 40
-                    spacing: 12
-                    Label {
-                        text: qsTr("Overview")
-                        color: window.primaryText
-                        font.pixelSize: 20; font.weight: Font.DemiBold
-                    }
-                    Label {
-                        text: desktop.busy ? qsTr("Refreshing usage…") :
-                            desktop.updated ? qsTr("Updated %1").arg(desktop.updated) : qsTr("Waiting for usage…")
-                        color: window.secondaryText; font.pixelSize: 12
-                    }
-                    Repeater {
-                        model: desktop.entries
-                        Rectangle {
-                            required property var modelData
-                            required property int index
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: Math.max(54, overviewContent.implicitHeight + 22)
-                            radius: 10
-                            color: window.hoverColor
-                            ColumnLayout {
-                                id: overviewContent
-                                anchors.fill: parent; anchors.margins: 11
-                                spacing: 6
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    Label {
-                                        text: window.providerLabel(modelData.provider)
-                                        color: window.primaryText
-                                        font.pixelSize: 14; font.weight: Font.DemiBold
-                                        Layout.fillWidth: true; elide: Text.ElideRight
-                                    }
-                                    Label {
-                                        text: modelData.windows.length ?
-                                            (desktop.settings.quotaDisplay === "used" ? qsTr("%1% used") : qsTr("%1% left"))
-                                                .arg(Usage.quotaValue(modelData.windows[0].remaining, desktop.settings.quotaDisplay)) : "—"
-                                        color: window.secondaryText; font.pixelSize: 12
-                                    }
-                                }
-                                Rectangle {
-                                    Layout.fillWidth: true; height: 5; radius: 3; color: window.trackColor
-                                    Rectangle {
-                                        width: parent.width * (modelData.windows.length ?
-                                            Usage.quotaValue(modelData.windows[0].remaining, desktop.settings.quotaDisplay) : 0) / 100
-                                        height: parent.height; radius: parent.radius; color: window.colorFor(modelData)
-                                    }
-                                }
-                                Label {
-                                    visible: !!modelData.failed && text !== ""
-                                    text: modelData.error || ""
-                                    Layout.fillWidth: true
-                                    color: "#cf7443"
-                                    font.pixelSize: 12
-                                    wrapMode: Text.Wrap
-                                    textFormat: Text.PlainText
-                                }
-                            }
-                            MouseArea {
-                                anchors.fill: parent
-                                activeFocusOnTab: true
-                                Accessible.role: Accessible.Button
-                                Accessible.name: qsTr("Show %1").arg(window.providerLabel(modelData.provider))
-                                onClicked: window.selectedIndex = index
-                                Keys.onReturnPressed: window.selectedIndex = index
-                                Keys.onSpacePressed: window.selectedIndex = index
-                            }
-                        }
-                    }
-                }
-
                 Column {
                     visible: window.selectedEntry !== null
                     x: 20; width: parent.width - 40
@@ -577,33 +487,73 @@ ApplicationWindow {
                         }
                     }
                     ColumnLayout {
-                        visible: window.selectedEntry && window.selectedEntry.credits !== null &&
-                            window.selectedEntry.credits !== undefined
-                        width: parent.width
-                        spacing: 9
-                        Rectangle { Layout.fillWidth: true; height: 1; color: window.dividerColor }
-                        Label { text: qsTr("Credits"); color: window.primaryText; font.pixelSize: 15; font.weight: Font.DemiBold }
-                        Label {
-                            text: window.selectedEntry ? qsTr("%1 remaining").arg(String(window.selectedEntry.credits)) : ""
-                            color: window.secondaryText; font.pixelSize: 13
-                        }
-                    }
-                    ColumnLayout {
+                        id: extraDetailsSection
+                        readonly property bool hasCredits: !!(window.selectedEntry &&
+                            window.selectedEntry.credits !== null &&
+                            window.selectedEntry.credits !== undefined)
                         readonly property var extra: window.selectedEntry ? window.selectedEntry.extraUsage : null
-                        readonly property string summaryText: window.extraUsageText(extra)
-                        visible: summaryText !== ""
+                        readonly property string summaryText: Usage.extraUsageText(extra, qsTr("%1 remaining"))
+                        readonly property bool hasExtra: summaryText !== ""
+                        readonly property string extraTitle: extra && extra.balance !== null && extra.balance !== undefined
+                            ? qsTr("Balance") : qsTr("Extra usage")
+                        readonly property string toggleTitle: hasCredits && hasExtra
+                            ? qsTr("Credits & extra usage")
+                            : hasCredits ? qsTr("Credits") : extraTitle
+                        visible: hasCredits || hasExtra
                         width: parent.width
-                        spacing: 9
+                        spacing: 8
                         Rectangle { Layout.fillWidth: true; height: 1; color: window.dividerColor }
-                        Label {
-                            text: parent.extra && parent.extra.balance !== null && parent.extra.balance !== undefined
-                                ? qsTr("Balance") : qsTr("Extra usage")
-                            color: window.primaryText; font.pixelSize: 15; font.weight: Font.DemiBold
+                        Button {
+                            objectName: "extraDetailsToggle"
+                            Layout.fillWidth: true
+                            implicitHeight: 28
+                            flat: true
+                            onClicked: window.extraDetailsExpanded = !window.extraDetailsExpanded
+                            Accessible.name: extraDetailsSection.toggleTitle
+                            contentItem: Label {
+                                text: (window.extraDetailsExpanded ? "▾ " : "▸ ") + extraDetailsSection.toggleTitle
+                                color: window.secondaryText
+                                font.pixelSize: 13
+                                font.weight: Font.Medium
+                                verticalAlignment: Text.AlignVCenter
+                                elide: Text.ElideRight
+                                textFormat: Text.PlainText
+                            }
+                            background: Rectangle {
+                                radius: 6
+                                color: parent.hovered ? window.hoverColor : "transparent"
+                            }
                         }
-                        Label {
-                            text: parent.summaryText
-                            color: window.secondaryText; font.pixelSize: 13
-                            Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
+                        ColumnLayout {
+                            objectName: "extraDetailsBody"
+                            visible: window.extraDetailsExpanded
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 12
+                            spacing: 8
+                            ColumnLayout {
+                                visible: extraDetailsSection.hasCredits
+                                Layout.fillWidth: true
+                                spacing: 4
+                                Label { text: qsTr("Credits"); color: window.primaryText; font.pixelSize: 14; font.weight: Font.DemiBold }
+                                Label {
+                                    text: window.selectedEntry ? qsTr("%1 remaining").arg(String(window.selectedEntry.credits)) : ""
+                                    color: window.secondaryText; font.pixelSize: 13
+                                }
+                            }
+                            ColumnLayout {
+                                visible: extraDetailsSection.hasExtra
+                                Layout.fillWidth: true
+                                spacing: 4
+                                Label {
+                                    text: extraDetailsSection.extraTitle
+                                    color: window.primaryText; font.pixelSize: 14; font.weight: Font.DemiBold
+                                }
+                                Label {
+                                    text: extraDetailsSection.summaryText
+                                    color: window.secondaryText; font.pixelSize: 13
+                                    Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
+                                }
+                            }
                         }
                     }
                     ColumnLayout {

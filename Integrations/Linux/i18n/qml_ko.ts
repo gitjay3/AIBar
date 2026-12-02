@@ -182,10 +182,6 @@
         <translation>사용량 새로 고치는 중…</translation>
     </message>
     <message>
-        <source>Usage is out of date</source>
-        <translation>사용량이 오래되었을 수 있습니다</translation>
-    </message>
-    <message>
         <source>Updated %1</source>
         <translation>%1 업데이트</translation>
     </message>
@@ -357,21 +353,10 @@
         <translation>표시할 공급자가 없습니다. 설정에서 켜 주세요.</translation>
     </message>
     <message>
-        <location filename="../qml/QuickView.qml" line="381" />
-        <source>Overview</source>
-        <translation>개요</translation>
-    </message>
-    <message>
         <location filename="../qml/QuickView.qml" line="386" />
         <location filename="../qml/QuickView.qml" line="464" />
         <source>Refreshing usage…</source>
         <translation>사용량 새로 고치는 중…</translation>
-    </message>
-    <message>
-        <location filename="../qml/QuickView.qml" line="387" />
-        <location filename="../qml/QuickView.qml" line="465" />
-        <source>Usage may be out of date</source>
-        <translation>사용량이 최신이 아닐 수 있음</translation>
     </message>
     <message>
         <location filename="../qml/QuickView.qml" line="387" />
@@ -384,11 +369,6 @@
         <location filename="../qml/QuickView.qml" line="465" />
         <source>Waiting for usage…</source>
         <translation>사용량 기다리는 중…</translation>
-    </message>
-    <message>
-        <location filename="../qml/QuickView.qml" line="431" />
-        <source>Show %1</source>
-        <translation>%1 보기</translation>
     </message>
     <message>
         <location filename="../qml/QuickView.qml" line="488" />
@@ -417,6 +397,10 @@
     <message>
         <source>Balance</source>
         <translation>잔액</translation>
+    </message>
+    <message>
+        <source>Credits &amp; extra usage</source>
+        <translation>크레딧 및 추가 사용량</translation>
     </message>
     <message>
         <location filename="../qml/QuickView.qml" line="525" />
@@ -477,11 +461,6 @@
 </context>
 <context>
     <name>SettingsWindow</name>
-    <message>
-        <location filename="../qml/SettingsWindow.qml" line="10" />
-        <source>%1 Settings</source>
-        <translation>%1 설정</translation>
-    </message>
     <message>
         <location filename="../qml/SettingsWindow.qml" line="16" />
         <source>General</source>
@@ -659,11 +638,6 @@
         <translation>로그인한 이메일과 조직을 표시합니다.</translation>
     </message>
     <message>
-        <location filename="../qml/SettingsWindow.qml" line="223" />
-        <source>Signs in through the Codex CLI in a terminal.</source>
-        <translation>터미널에서 Codex CLI로 로그인합니다.</translation>
-    </message>
-    <message>
         <location filename="../qml/SettingsWindow.qml" line="224" />
         <location filename="../qml/SettingsWindow.qml" line="230" />
         <source>Sign in…</source>
@@ -674,11 +648,6 @@
         <location filename="../qml/SettingsWindow.qml" line="231" />
         <source>Sign out…</source>
         <translation>로그아웃…</translation>
-    </message>
-    <message>
-        <location filename="../qml/SettingsWindow.qml" line="229" />
-        <source>Signs in through Claude Code in a terminal.</source>
-        <translation>터미널에서 Claude Code로 로그인합니다.</translation>
     </message>
     <message>
         <location filename="../qml/SettingsWindow.qml" line="240" />
@@ -841,11 +810,6 @@
         <translation>터미널 창에서 로그인을 계속 진행하세요.</translation>
     </message>
     <message>
-        <location filename="../qml/SettingsWindow.qml" line="67" />
-        <source>Continue signing out in the terminal window.</source>
-        <translation>터미널 창에서 로그아웃을 계속 진행하세요.</translation>
-    </message>
-    <message>
         <location filename="../qml/SettingsWindow.qml" line="69" />
         <source>Couldn&apos;t find %1. Install it, then try again.</source>
         <translation>%1을(를) 찾을 수 없습니다. 설치한 뒤 다시 시도하세요.</translation>
@@ -976,12 +940,12 @@
         <translation>실행 중인 Antigravity 앱이나 CLI를 자동으로 감지합니다.</translation>
     </message>
     <message>
-        <source>Redetect</source>
-        <translation>다시 감지</translation>
+        <source>Sign in with Antigravity CLI…</source>
+        <translation>Antigravity CLI로 로그인…</translation>
     </message>
     <message>
-        <source>Install Antigravity…</source>
-        <translation>Antigravity 설치…</translation>
+        <source>Install Antigravity CLI…</source>
+        <translation>Antigravity CLI 설치…</translation>
     </message>
     <message>
         <source>Install Gemini CLI…</source>
@@ -1368,6 +1332,10 @@
     <message>
         <source>Balance</source>
         <translation>잔액</translation>
+    </message>
+    <message>
+        <source>Credits &amp; extra usage</source>
+        <translation>크레딧 및 추가 사용량</translation>
     </message>
 </context>
 </TS>

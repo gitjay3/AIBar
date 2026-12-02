@@ -47,7 +47,6 @@ ApplicationWindow {
             provider: id,
             displayName: Usage.providerName(id),
             supportsApiKey: false,
-            supportsCookie: false,
             envVars: [],
             sourceModes: [],
             setupHint: ""
@@ -92,7 +91,7 @@ ApplicationWindow {
     }
     function savedCredential(id) {
         var map = desktop.savedCredentials || {};
-        return map[id] || {hasSession: false, hasApiKey: false, hasCookie: false, hasTokenAccounts: false};
+        return map[id] || {hasSession: false, hasApiKey: false, hasTokenAccounts: false};
     }
     function isBrowserOAuth(id) {
         return id === "codex" || id === "claude" || id === "copilot" || id === "openrouter";
@@ -168,10 +167,8 @@ ApplicationWindow {
         if (!state) return fallback;
         switch (state.result) {
         case "started":
-            if (state.action === "install")
-                return qsTr("Continue installation in the terminal window, then click Refresh now.");
-            return state.action === "logout"
-                ? qsTr("Continue signing out in the terminal window.")
+            return state.action === "install"
+                ? qsTr("Continue installation in the terminal window, then click Refresh now.")
                 : qsTr("Continue signing in in the terminal window.");
         case "installPageOpened": return qsTr("Opened the official download page in your browser.");
         case "pending": return qsTr("Starting sign-in…");
@@ -374,7 +371,6 @@ ApplicationWindow {
                             readonly property bool hasSignOut: window.supportsSignOut(providerId)
                             readonly property bool signedIn: window.isSignedIn(providerId)
                             readonly property bool inProgress: window.accountInProgress(providerId)
-                            readonly property string title: displayName
                             readonly property string description: onlyShown
                                 ? qsTr("Always shown: at least one provider stays on")
                                 : qsTr("Shown #%1 in the dropdown").arg(slot + 1)
@@ -495,9 +491,11 @@ ApplicationWindow {
                                     }
                                 }
 
-                                // OAuth / CLI sign-in, install, and redetect controls (no manual paste inputs)
+                                // OAuth / CLI sign-in and install controls (no manual paste inputs)
                                 Flow {
-                                    visible: activeRow.hasSignIn || activeRow.providerId === "antigravity" || activeRow.providerId === "gemini"
+                                    visible: activeRow.hasSignIn ||
+                                        (activeRow.providerId === "antigravity" && activeRow.conn.state !== "ok") ||
+                                        activeRow.providerId === "gemini"
                                     Layout.fillWidth: true
                                     spacing: 8
                                     Button {
@@ -507,15 +505,10 @@ ApplicationWindow {
                                         onClicked: desktop.accountAction(activeRow.providerId, "login")
                                     }
                                     Button {
-                                        visible: activeRow.providerId === "antigravity"
-                                        text: qsTr("Redetect")
-                                        enabled: !desktop.busy
-                                        onClicked: desktop.refresh()
-                                    }
-                                    Button {
+                                        readonly property bool installed: typeof desktop.hasLocalCli === "function" && !!desktop.hasLocalCli("antigravity")
                                         visible: activeRow.providerId === "antigravity" && activeRow.conn.state !== "ok"
-                                        text: qsTr("Install Antigravity…")
-                                        onClicked: desktop.accountAction("antigravity", "install")
+                                        text: installed ? qsTr("Sign in with Antigravity CLI…") : qsTr("Install Antigravity CLI…")
+                                        onClicked: desktop.accountAction("antigravity", installed ? "login" : "install")
                                     }
                                     Button {
                                         visible: activeRow.providerId === "gemini" && !activeRow.hasSignIn
@@ -773,7 +766,6 @@ ApplicationWindow {
                         title: window.appName + " CLI"
                         description: qsTr("Path to %1 used to fetch usage.").arg(window.isWindows ? "aibar-cli.exe" : "codexbar")
                         TextField {
-                            id: executable
                             Layout.preferredWidth: 210
                             text: window.s.executable
                             selectByMouse: true
@@ -904,7 +896,6 @@ ApplicationWindow {
                 Layout.preferredWidth: 20; Layout.preferredHeight: 20
             }
             ColumnLayout {
-                id: textColumn
                 Layout.row: 0; Layout.column: rowIcon.visible ? 1 : 0
                 Layout.columnSpan: row.stacked ? (rowIcon.visible ? 2 : 3) : (rowIcon.visible ? 1 : 2)
                 Layout.fillWidth: true

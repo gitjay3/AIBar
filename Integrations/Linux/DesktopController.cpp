@@ -575,7 +575,6 @@ void DesktopController::loadProviders() {
             {"provider", id},
             {"displayName", QString(id)},
             {"supportsApiKey", false},
-            {"supportsCookie", QStringList{"codex", "claude", "cursor"}.contains(QString(id))},
             {"envVars", QStringList{}},
             {"sourceModes", QStringList{"auto"}},
             {"setupHint", QString()}
@@ -624,7 +623,6 @@ void DesktopController::loadProviders() {
                 {"provider", id},
                 {"displayName", name.left(100)},
                 {"supportsApiKey", auth.value("supportsConfigAPIKey").toBool()},
-                {"supportsCookie", auth.value("supportsConfigCookieHeader").toBool()},
                 {"envVars", envVars},
                 {"sourceModes", sourceModes},
                 {"setupHint", setupHint}
@@ -737,12 +735,10 @@ void DesktopController::loadSavedCredentials() {
                     const auto id = row.value("id").toString();
                     if (!QRegularExpression("^[a-z0-9-]{1,80}$").match(id).hasMatch()) continue;
                     const bool hasApiKey = !row.value("apiKey").toString().trimmed().isEmpty();
-                    const bool hasCookie = !row.value("cookieHeader").toString().trimmed().isEmpty();
                     const bool hasTokenAccounts = !row.value("tokenAccounts").toObject().value("accounts").toArray().isEmpty();
-                    if (hasApiKey || hasCookie || hasTokenAccounts) {
+                    if (hasApiKey || hasTokenAccounts) {
                         saved[id] = QVariantMap{
                             {"hasApiKey", hasApiKey},
-                            {"hasCookie", hasCookie},
                             {"hasTokenAccounts", hasTokenAccounts}
                         };
                     }
@@ -834,8 +830,39 @@ void DesktopController::openExternalUrl(const QString &url) {
     if (allowed) QDesktopServices::openUrl(parsed);
 }
 
+QString antigravityCliExecutablePath() {
+    const QString onPath = QStandardPaths::findExecutable("agy");
+    if (!onPath.isEmpty()) return QDir::toNativeSeparators(onPath);
+#ifdef Q_OS_WIN
+    const QString localAppData = qEnvironmentVariable("LOCALAPPDATA");
+    const QString home = QDir::homePath();
+    const QStringList candidates{
+        localAppData + "/agy/bin/agy.exe",
+        localAppData + "/Antigravity/bin/agy.exe",
+        localAppData + "/Programs/agy/agy.exe",
+        home + "/.local/bin/agy.exe",
+        home + "/.agy/bin/agy.exe",
+    };
+    for (const auto &path : candidates) {
+        if (!path.isEmpty() && QFile::exists(path)) return QDir::toNativeSeparators(path);
+    }
+#else
+    const QString home = QDir::homePath();
+    const QStringList candidates{
+        home + "/.local/bin/agy",
+        QStringLiteral("/opt/homebrew/bin/agy"),
+        QStringLiteral("/usr/local/bin/agy"),
+    };
+    for (const auto &path : candidates) {
+        if (QFile::exists(path)) return path;
+    }
+#endif
+    return {};
+}
+
 bool DesktopController::hasLocalCli(const QString &provider) const {
     if (!QRegularExpression("^[a-z0-9-]{1,40}$").match(provider).hasMatch()) return false;
+    if (provider == "antigravity") return !antigravityCliExecutablePath().isEmpty();
 #ifdef Q_OS_WIN
     return !QStandardPaths::findExecutable(provider).isEmpty() ||
         !QStandardPaths::findExecutable(provider + ".cmd").isEmpty();
@@ -850,19 +877,25 @@ bool DesktopController::accountAction(const QString &provider, const QString &ac
     if (action == "login" && (provider == "codex" || provider == "claude" || provider == "openrouter")) {
         return startPkceOAuth(provider);
     }
-    if (provider == "codex" && action == "logout") return clearCodexCredentials();
-    if (provider == "claude" && action == "logout") return clearClaudeCredentials();
+    if (provider == "codex" && action == "logout") {
+        return clearJsonCredentials("codex", codexAuthPath(), {"tokens", "last_refresh", "OPENAI_API_KEY"});
+    }
+    if (provider == "claude" && action == "logout") {
+        return clearJsonCredentials("claude", claudeCredentialsPath(), {"claudeAiOauth"});
+    }
     if (provider == "gemini" && action == "logout") return clearGeminiCredentials();
     if (provider == "openrouter" && action == "logout") return clearOpenRouterKey();
     if (action == "install" && (provider == "antigravity" || provider == "gemini")) {
         return installProviderTool(provider);
     }
 
-    if (!(action == "login" && provider == "gemini")) return false;
+    if (!(action == "login" && (provider == "gemini" || provider == "antigravity"))) return false;
 #ifdef Q_OS_WIN
     // npm installs provider CLIs as .cmd shims, which only cmd.exe can run.
-    auto cli = QStandardPaths::findExecutable(provider);
-    if (cli.isEmpty()) cli = QStandardPaths::findExecutable(provider + ".cmd");
+    QString cli = provider == "antigravity"
+        ? antigravityCliExecutablePath()
+        : QStandardPaths::findExecutable(provider);
+    if (cli.isEmpty() && provider != "antigravity") cli = QStandardPaths::findExecutable(provider + ".cmd");
     if (cli.isEmpty()) return setAccountStatus(provider, action, "missingCli");
     const QStringList command{"/k", QDir::toNativeSeparators(cli)};
     // Windows Terminal opens a visible tab; a GUI app's plain cmd.exe child would get no console window.
@@ -873,7 +906,9 @@ bool DesktopController::accountAction(const QString &provider, const QString &ac
     return setAccountStatus(provider, action, started ? "started" : "launchFailed");
 #else
     const auto terminal = QStandardPaths::findExecutable("xdg-terminal-exec");
-    const auto cli = QStandardPaths::findExecutable(provider);
+    const auto cli = provider == "antigravity"
+        ? antigravityCliExecutablePath()
+        : QStandardPaths::findExecutable(provider);
     if (cli.isEmpty()) return setAccountStatus(provider, action, "missingCli");
     if (terminal.isEmpty()) return setAccountStatus(provider, action, "missingTerminal");
     const QStringList arguments{"--hold", "--", cli};
@@ -1221,39 +1256,17 @@ bool DesktopController::saveClaudeCredentials(const QJsonObject &tokens) {
     return writePrivateJson(path, root);
 }
 
-bool DesktopController::clearCodexCredentials() {
-    const QString path = codexAuthPath();
+bool DesktopController::clearJsonCredentials(const QString &provider, const QString &path, const QStringList &keys) {
     if (!QFile::exists(path)) {
-        setAccountStatus("codex", "logout", "signedOut");
+        setAccountStatus(provider, "logout", "signedOut");
         loadSavedCredentials();
         refresh();
         return true;
     }
     QJsonObject root = readJsonObject(path);
-    root.remove("tokens");
-    root.remove("last_refresh");
-    root.remove("OPENAI_API_KEY");
+    for (const auto &key : keys) root.remove(key);
     const bool ok = root.isEmpty() ? QFile::remove(path) : writePrivateJson(path, root);
-    setAccountStatus("codex", "logout", ok ? "signedOut" : "signOutFailed");
-    if (ok) {
-        loadSavedCredentials();
-        refresh();
-    }
-    return ok;
-}
-
-bool DesktopController::clearClaudeCredentials() {
-    const QString path = claudeCredentialsPath();
-    if (!QFile::exists(path)) {
-        setAccountStatus("claude", "logout", "signedOut");
-        loadSavedCredentials();
-        refresh();
-        return true;
-    }
-    QJsonObject root = readJsonObject(path);
-    root.remove("claudeAiOauth");
-    const bool ok = root.isEmpty() ? QFile::remove(path) : writePrivateJson(path, root);
-    setAccountStatus("claude", "logout", ok ? "signedOut" : "signOutFailed");
+    setAccountStatus(provider, "logout", ok ? "signedOut" : "signOutFailed");
     if (ok) {
         loadSavedCredentials();
         refresh();
@@ -1283,12 +1296,17 @@ bool DesktopController::installProviderTool(const QString &provider) {
             ? QProcess::startDetached("cmd.exe", QStringList{"/c", "start", "AIBar install", "cmd.exe", "/k", cmdLine})
             : QProcess::startDetached(terminal, QStringList{"new-tab", "cmd.exe", "/k", cmdLine});
     };
-    const auto winget = QStandardPaths::findExecutable("winget");
     if (provider == "antigravity") {
-        if (!winget.isEmpty()) {
-            const bool started = launchInTerminal(QStringLiteral("winget install -e --id Google.Antigravity"));
-            return setAccountStatus(provider, "install", started ? "started" : "launchFailed");
-        }
+        // Install the lightweight official agy CLI via PowerShell and launch it so Google OAuth starts right away.
+        // Avoid semicolons because Windows Terminal (wt.exe) treats ';' as a subcommand separator.
+        const bool started = launchInTerminal(
+            QStringLiteral("powershell.exe -NoProfile -Command \"irm https://antigravity.google/cli/install.ps1 | iex\" && "
+                "(if exist \"%LOCALAPPDATA%\\agy\\bin\\agy.exe\" (\"%LOCALAPPDATA%\\agy\\bin\\agy.exe\") "
+                "else if exist \"%LOCALAPPDATA%\\Antigravity\\bin\\agy.exe\" (\"%LOCALAPPDATA%\\Antigravity\\bin\\agy.exe\") "
+                "else if exist \"%LOCALAPPDATA%\\Programs\\agy\\agy.exe\" (\"%LOCALAPPDATA%\\Programs\\agy\\agy.exe\") "
+                "else if exist \"%USERPROFILE%\\.local\\bin\\agy.exe\" (\"%USERPROFILE%\\.local\\bin\\agy.exe\") "
+                "else (agy))"));
+        return setAccountStatus(provider, "install", started ? "started" : "launchFailed");
     } else if (provider == "gemini") {
         auto npm = QStandardPaths::findExecutable("npm");
         if (npm.isEmpty()) npm = QStandardPaths::findExecutable("npm.cmd");
@@ -1296,6 +1314,7 @@ bool DesktopController::installProviderTool(const QString &provider) {
             const bool started = launchInTerminal(QStringLiteral("npm install -g @google/gemini-cli && gemini"));
             return setAccountStatus(provider, "install", started ? "started" : "launchFailed");
         }
+        const auto winget = QStandardPaths::findExecutable("winget");
         if (!winget.isEmpty()) {
             const bool started = launchInTerminal(
                 QStringLiteral("winget install -e --id OpenJS.NodeJS.LTS && \"%ProgramFiles%\\nodejs\\npm.cmd\" install -g @google/gemini-cli && \"%APPDATA%\\npm\\gemini.cmd\""));
@@ -1307,63 +1326,50 @@ bool DesktopController::installProviderTool(const QString &provider) {
     return setAccountStatus(provider, "install", "installPageOpened");
 }
 
-void DesktopController::persistOpenRouterKey(const QString &apiKey) {
+void DesktopController::runOpenRouterCli(const QString &action, const QString &okResult, const QString &failResult,
+    const QStringList &args, const QByteArray &stdinPayload)
+{
     auto *proc = new QProcess(this);
     auto *deadline = new QTimer(proc);
     deadline->setSingleShot(true);
     connect(deadline, &QTimer::timeout, proc, [proc] { stop(*proc); });
-    connect(proc, &QProcess::finished, this, [this, proc, deadline](int code, QProcess::ExitStatus status) {
+    connect(proc, &QProcess::finished, this, [this, proc, deadline, action, okResult, failResult](int code, QProcess::ExitStatus status) {
         deadline->stop();
         const bool ok = code == 0 && status == QProcess::NormalExit;
-        setAccountStatus("openrouter", "login", ok ? "authorized" : "oauthFailed");
+        setAccountStatus("openrouter", action, ok ? okResult : failResult);
         if (ok) {
             loadSavedCredentials();
             refresh();
         }
         proc->deleteLater();
     });
-    connect(proc, &QProcess::errorOccurred, this, [this, proc, deadline](QProcess::ProcessError error) {
+    connect(proc, &QProcess::errorOccurred, this, [this, proc, deadline, action, failResult](QProcess::ProcessError error) {
         if (error != QProcess::FailedToStart) return;
         deadline->stop();
-        setAccountStatus("openrouter", "login", "oauthFailed");
+        setAccountStatus("openrouter", action, failResult);
         proc->deleteLater();
     });
-    connect(proc, &QProcess::started, proc, [proc, payload = apiKey.toUtf8()] {
-        proc->write(payload);
-        proc->closeWriteChannel();
-    });
+    if (!stdinPayload.isEmpty()) {
+        connect(proc, &QProcess::started, proc, [proc, stdinPayload] {
+            proc->write(stdinPayload);
+            proc->closeWriteChannel();
+        });
+    }
 #ifndef Q_OS_WIN
     proc->setChildProcessModifier([] { ::setsid(); });
 #endif
-    proc->start(cliExecutable(), {"config", "set-api-key", "--provider", "openrouter", "--stdin", "--no-enable", "--format", "json"});
+    proc->start(cliExecutable(), args);
     deadline->start(10000);
 }
 
+void DesktopController::persistOpenRouterKey(const QString &apiKey) {
+    runOpenRouterCli("login", "authorized", "oauthFailed",
+        {"config", "set-api-key", "--provider", "openrouter", "--stdin", "--no-enable", "--format", "json"},
+        apiKey.toUtf8());
+}
+
 bool DesktopController::clearOpenRouterKey() {
-    auto *proc = new QProcess(this);
-    auto *deadline = new QTimer(proc);
-    deadline->setSingleShot(true);
-    connect(deadline, &QTimer::timeout, proc, [proc] { stop(*proc); });
-    connect(proc, &QProcess::finished, this, [this, proc, deadline](int code, QProcess::ExitStatus status) {
-        deadline->stop();
-        const bool ok = code == 0 && status == QProcess::NormalExit;
-        setAccountStatus("openrouter", "logout", ok ? "signedOut" : "signOutFailed");
-        if (ok) {
-            loadSavedCredentials();
-            refresh();
-        }
-        proc->deleteLater();
-    });
-    connect(proc, &QProcess::errorOccurred, this, [this, proc, deadline](QProcess::ProcessError error) {
-        if (error != QProcess::FailedToStart) return;
-        deadline->stop();
-        setAccountStatus("openrouter", "logout", "signOutFailed");
-        proc->deleteLater();
-    });
-#ifndef Q_OS_WIN
-    proc->setChildProcessModifier([] { ::setsid(); });
-#endif
-    proc->start(cliExecutable(), {"config", "clear-credential", "--provider", "openrouter", "--api-key", "--format", "json"});
-    deadline->start(10000);
+    runOpenRouterCli("logout", "signedOut", "signOutFailed",
+        {"config", "clear-credential", "--provider", "openrouter", "--api-key", "--format", "json"});
     return true;
 }

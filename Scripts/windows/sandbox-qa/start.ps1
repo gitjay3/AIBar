@@ -5,7 +5,7 @@
 #
 # The sandbox has no network, clipboard, audio or video. The app folder is mapped read-only; only
 # .build\sandbox-qa\out is writable. Drive the app with send.ps1, then close the sandbox window to discard it.
-# -FakeCli puts no-op codex.cmd and claude.cmd on the sandbox PATH so sign-in buttons take the "started" path.
+# -FakeCli puts no-op gemini.cmd and agy.cmd on the sandbox PATH so CLI sign-in buttons take the "started" path.
 param(
     [string] $AppDir = "",
     [ValidateSet("system", "en", "ko")] [string] $Language = "system",
@@ -32,7 +32,7 @@ foreach ($dir in $qa, $out) {
 Copy-Item (Join-Path $PSScriptRoot "agent.ps1") $qa
 if ($FakeCli) {
     $bin = New-Item -ItemType Directory -Force (Join-Path $qa "bin")
-    foreach ($name in "codex", "claude") {
+    foreach ($name in "gemini", "agy") {
         Set-Content -Encoding ascii (Join-Path $bin "$name.cmd") "@echo Fake $name CLI: %*"
     }
 }

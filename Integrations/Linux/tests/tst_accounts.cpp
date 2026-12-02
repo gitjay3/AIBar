@@ -1,8 +1,6 @@
 #include "../DesktopController.h"
 
-#include <QDir>
 #include <QFile>
-#include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -21,8 +19,8 @@ private slots:
             if (!file.open(QIODevice::WriteOnly) || file.write(content) != content.size()) return false;
             return file.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
         };
-        QVERIFY(writeExecutable("codex", "#!/bin/sh\nexit 0\n"));
-        QVERIFY(writeExecutable("claude", "#!/bin/sh\nexit 0\n"));
+        QVERIFY(writeExecutable("gemini", "#!/bin/sh\nexit 0\n"));
+        QVERIFY(writeExecutable("agy", "#!/bin/sh\nexit 0\n"));
         QVERIFY(writeExecutable("fake-cli", "#!/bin/sh\nprintf '[]'\n"));
         qputenv("ACCOUNT_TEST_LOG", temporary.filePath("arguments").toUtf8());
         // Make the create-before-write race deterministic, including on fast runners.
@@ -38,19 +36,25 @@ private slots:
             QFile file(temporary.filePath("arguments"));
             return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
         };
-        QVERIFY(controller.accountAction("claude", "login"));
-        QTRY_COMPARE(logged(), QByteArray("--hold\n--\n") + temporary.filePath("claude").toUtf8() + "\nauth\nlogin\n");
-        QVERIFY(QFile::remove(temporary.filePath("arguments")));
-        QVERIFY(controller.accountAction("codex", "logout"));
-        QTRY_COMPARE(logged(), QByteArray("--hold\n--\n") + temporary.filePath("codex").toUtf8() + "\nlogout\n");
         const auto status = [&](const QString &provider) { return controller.accountStatus().value(provider).toMap(); };
-        QCOMPARE(status("claude").value("result").toString(), QString("started"));
+        QVERIFY(controller.accountAction("gemini", "login"));
+        QTRY_COMPARE(logged(), QByteArray("--hold\n--\n") + temporary.filePath("gemini").toUtf8() + "\n");
+        QCOMPARE(status("gemini").value("result").toString(), QString("started"));
+        QVERIFY(QFile::remove(temporary.filePath("arguments")));
+        QVERIFY(controller.accountAction("antigravity", "login"));
+        QTRY_COMPARE(logged(), QByteArray("--hold\n--\n") + temporary.filePath("agy").toUtf8() + "\n");
+        QCOMPARE(status("antigravity").value("result").toString(), QString("started"));
+        QVERIFY(QFile::remove(temporary.filePath("arguments")));
+        // In-process logout clears local credentials without launching a terminal.
+        QVERIFY(controller.accountAction("codex", "logout"));
         QCOMPARE(status("codex").value("action").toString(), QString("logout"));
+        QCOMPARE(status("codex").value("result").toString(), QString("signedOut"));
+        QVERIFY(!QFile::exists(temporary.filePath("arguments")));
         // A missing CLI is reported per provider instead of through the page-wide config error.
-        QVERIFY(QFile::remove(temporary.filePath("codex")));
-        QVERIFY(!controller.accountAction("codex", "login"));
-        QCOMPARE(status("codex").value("result").toString(), QString("missingCli"));
-        QCOMPARE(status("claude").value("result").toString(), QString("started"));
+        QVERIFY(QFile::remove(temporary.filePath("gemini")));
+        QVERIFY(!controller.accountAction("gemini", "login"));
+        QCOMPARE(status("gemini").value("result").toString(), QString("missingCli"));
+        QCOMPARE(status("antigravity").value("result").toString(), QString("started"));
         QVERIFY(controller.configError().isEmpty());
         qputenv("PATH", originalPath);
     }

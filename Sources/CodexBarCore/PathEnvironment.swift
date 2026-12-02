@@ -137,10 +137,14 @@ public enum BinaryLocator {
         if let override = env["ANTIGRAVITY_CLI_PATH"] {
             return PathList.isLaunchableFile(override, fileManager: fileManager) ? override : nil
         }
+        #if os(macOS)
         let bundledPaths = [
             "/Applications/Gemini.app/Contents/Helpers/agy",
             "\(home)/Applications/Gemini.app/Contents/Helpers/agy",
         ]
+        #else
+        let bundledPaths: [String] = []
+        #endif
         return self.resolveBinary(
             name: "agy",
             overrideKey: "ANTIGRAVITY_CLI_PATH",
@@ -148,13 +152,34 @@ public enum BinaryLocator {
             loginPATH: loginPATH,
             commandV: commandV,
             aliasResolver: aliasResolver,
-            wellKnownPaths: [
-                "\(home)/.local/bin/agy",
-                "/opt/homebrew/bin/agy",
-                "/usr/local/bin/agy",
-            ],
+            wellKnownPaths: self.antigravityWellKnownPaths(home: home, env: env),
             fileManager: fileManager,
             home: home) ?? bundledPaths.first(where: fileManager.isExecutableFile)
+    }
+
+    static func antigravityWellKnownPaths(
+        home: String,
+        env: [String: String] = ProcessInfo.processInfo.environment) -> [String]
+    {
+        #if os(Windows)
+        var paths: [String] = []
+        if let localAppData = env["LOCALAPPDATA"]?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !localAppData.isEmpty
+        {
+            paths.append("\(localAppData)\\agy\\bin\\agy.exe")
+            paths.append("\(localAppData)\\Antigravity\\bin\\agy.exe")
+            paths.append("\(localAppData)\\Programs\\agy\\agy.exe")
+        }
+        paths.append("\(home)\\.local\\bin\\agy.exe")
+        paths.append("\(home)\\.agy\\bin\\agy.exe")
+        return paths
+        #else
+        return [
+            "\(home)/.local/bin/agy",
+            "/opt/homebrew/bin/agy",
+            "/usr/local/bin/agy",
+        ]
+        #endif
     }
 
     public static func resolveCodexBinary(

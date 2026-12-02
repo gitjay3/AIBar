@@ -85,7 +85,6 @@ procedure InitializeWizard;
 begin
   FixCheckListBox(WizardForm.TasksList);
   FixCheckListBox(WizardForm.RunList);
-  FixCheckListBox(WizardForm.ComponentsList);
 end;
 
 procedure StopRunningAIBar(const AppDir: string);

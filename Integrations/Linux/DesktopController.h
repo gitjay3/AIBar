@@ -29,7 +29,7 @@ class DesktopController : public QObject {
     // provider -> {action, result, ...}; result is "started", "missingCli", "missingTerminal", "launchFailed",
     // "pending", "deviceCode", "oauthPending", "authorized", "oauthFailed", "cancelled", "signedOut", or "signOutFailed".
     Q_PROPERTY(QVariantMap accountStatus READ accountStatus NOTIFY accountStatusChanged)
-    // provider -> {hasApiKey, hasCookie, hasTokenAccounts} from redacted `config dump`.
+    // provider -> {hasApiKey, hasTokenAccounts} from redacted `config dump`.
     Q_PROPERTY(QVariantMap savedCredentials READ savedCredentials NOTIFY accountStatusChanged)
     Q_PROPERTY(QString summary READ summary NOTIFY changed)
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
@@ -108,10 +108,11 @@ private:
     void exchangePkceCode(const QString &provider, const QString &code, const QString &state);
     bool saveCodexCredentials(const QJsonObject &tokens);
     bool saveClaudeCredentials(const QJsonObject &tokens);
-    bool clearCodexCredentials();
-    bool clearClaudeCredentials();
+    bool clearJsonCredentials(const QString &provider, const QString &path, const QStringList &keys);
     bool clearGeminiCredentials();
     bool installProviderTool(const QString &provider);
+    void runOpenRouterCli(const QString &action, const QString &okResult, const QString &failResult,
+        const QStringList &args, const QByteArray &stdinPayload = {});
     void persistOpenRouterKey(const QString &apiKey);
     bool clearOpenRouterKey();
     QTimer m_poll, m_clock;

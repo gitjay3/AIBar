@@ -67,10 +67,6 @@ public func ftruncate(_ descriptor: Int32, _ length: some BinaryInteger) -> Int3
     _chsize_s(descriptor, Int64(length)) == 0 ? 0 : -1
 }
 
-public func fsync(_ descriptor: Int32) -> Int32 {
-    _commit(descriptor)
-}
-
 public func mkdir(_ path: UnsafePointer<CChar>, _: mode_t) -> Int32 {
     _mkdir(windowsNormalizedPath(path))
 }
@@ -130,10 +126,6 @@ public func flock(_ descriptor: Int32, _ operation: Int32) -> Int32 {
 public let AT_FDCWD: Int32 = -100
 public let AT_SYMLINK_NOFOLLOW: Int32 = 0x100
 
-public func lstat(_ path: UnsafePointer<CChar>, _ info: UnsafeMutablePointer<stat>) -> Int32 {
-    stat(windowsNormalizedPath(path), info)
-}
-
 public func fstatat(_: Int32, _ path: UnsafePointer<CChar>, _ info: UnsafeMutablePointer<stat>, _: Int32) -> Int32 {
     stat(windowsNormalizedPath(path), info)
 }
@@ -153,7 +145,6 @@ public func setenv(_ name: UnsafePointer<CChar>, _ value: UnsafePointer<CChar>, 
 public let PATH_MAX: Int32 = 32767
 public let SIGKILL: Int32 = 9
 public let SIGHUP: Int32 = 1
-public let SIGPIPE: Int32 = 13
 
 /// `realpath(3)` via the CRT's `_fullpath`; callers already fall back to Foundation when this fails.
 /// Like POSIX, a nil `resolved` returns a `malloc`ed buffer the caller releases with `free`.

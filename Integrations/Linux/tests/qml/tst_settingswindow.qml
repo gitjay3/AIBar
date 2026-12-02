@@ -62,11 +62,11 @@ TestCase {
             refreshSeconds: 300, source: "auto", notifications: false, warningColors: true,
             notifyThreshold: 10, executable: ""};
         desktop.providers = [
-            {provider: "codex", displayName: "Codex", supportsApiKey: false, supportsCookie: true, envVars: [], sourceModes: ["auto", "cli"], setupHint: ""},
-            {provider: "openai", displayName: "OpenAI", supportsApiKey: true, supportsCookie: false, envVars: ["OPENAI_ADMIN_KEY"], sourceModes: ["auto", "api"], setupHint: ""},
-            {provider: "claude", displayName: "Claude", supportsApiKey: false, supportsCookie: true, envVars: [], sourceModes: ["auto", "cli"], setupHint: ""},
-            {provider: "copilot", displayName: "GitHub Copilot", supportsApiKey: false, supportsCookie: false, envVars: [], sourceModes: ["auto", "oauth"], setupHint: ""},
-            {provider: "openrouter", displayName: "OpenRouter", supportsApiKey: true, supportsCookie: false, envVars: [], sourceModes: ["auto", "api"], setupHint: ""}
+            {provider: "codex", displayName: "Codex", supportsApiKey: false, envVars: [], sourceModes: ["auto", "cli"], setupHint: ""},
+            {provider: "openai", displayName: "OpenAI", supportsApiKey: true, envVars: ["OPENAI_ADMIN_KEY"], sourceModes: ["auto", "api"], setupHint: ""},
+            {provider: "claude", displayName: "Claude", supportsApiKey: false, envVars: [], sourceModes: ["auto", "cli"], setupHint: ""},
+            {provider: "copilot", displayName: "GitHub Copilot", supportsApiKey: false, envVars: [], sourceModes: ["auto", "oauth"], setupHint: ""},
+            {provider: "openrouter", displayName: "OpenRouter", supportsApiKey: true, envVars: [], sourceModes: ["auto", "api"], setupHint: ""}
         ];
         desktop.entries = [];
         desktop.busy = false;

@@ -78,6 +78,10 @@
         <translation>사용량을 가져올 수 없음</translation>
     </message>
     <message>
+        <source>Could not start %1. Check the CLI path in Advanced settings.</source>
+        <translation>%1을(를) 실행할 수 없습니다. 고급 설정에서 CLI 경로를 확인하세요.</translation>
+    </message>
+    <message>
         <location filename="../DesktopController.cpp" line="313" />
         <source>Some usage could not be refreshed. Previous results may be out of date.</source>
         <translation>일부 사용량을 새로 고치지 못했습니다. 이전 결과가 오래되었을 수 있습니다.</translation>

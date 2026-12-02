@@ -194,9 +194,12 @@ void DesktopController::loadSettings(const QString &cliOverride) {
             const auto loaded = document.object().toVariantMap();
             for (auto it = loaded.begin(); it != loaded.end(); ++it) if (candidate.contains(it.key())) candidate[it.key()] = it.value();
 #ifdef Q_OS_WIN
-            // Upgrade saved legacy default name when the bundled Windows CLI is shipped as aibar-cli.exe.
-            if (candidate.value("executable").toString() == QStringLiteral("codexbar") &&
-                QFile::exists(QCoreApplication::applicationDirPath() + "/aibar-cli.exe")) {
+            // Upgrade saved legacy default or broken/moved CLI path when bundled aibar-cli.exe exists beside AIBar.exe.
+            const auto bundledCli = QCoreApplication::applicationDirPath() + "/aibar-cli.exe";
+            const auto savedExe = candidate.value("executable").toString();
+            const bool brokenPath = savedExe != QStringLiteral("aibar-cli") &&
+                !QFile::exists(savedExe) && QStandardPaths::findExecutable(savedExe).isEmpty();
+            if ((savedExe == QStringLiteral("codexbar") || brokenPath) && QFile::exists(bundledCli)) {
                 candidate["executable"] = QStringLiteral("aibar-cli");
             }
 #endif
@@ -214,11 +217,14 @@ void DesktopController::loadSettings(const QString &cliOverride) {
 QString DesktopController::cliExecutable() const {
     const auto configured = m_settings.value("executable").toString();
 #ifdef Q_OS_WIN
-    // Resolve the default bundled CLI at launch time so saving settings keeps the default portable.
-    if (configured == QStringLiteral("aibar-cli") || configured == QStringLiteral("codexbar")) {
-        const auto branded = QCoreApplication::applicationDirPath() + "/aibar-cli.exe";
+    // Resolve the default bundled CLI at launch time (and recover if a saved absolute path was moved/deleted).
+    const auto branded = QCoreApplication::applicationDirPath() + "/aibar-cli.exe";
+    const auto legacy = QCoreApplication::applicationDirPath() + "/codexbar.exe";
+    const bool useBundled = configured == QStringLiteral("aibar-cli") ||
+        configured == QStringLiteral("codexbar") ||
+        (!QFile::exists(configured) && QStandardPaths::findExecutable(configured).isEmpty());
+    if (useBundled) {
         if (QFile::exists(branded)) return QDir::toNativeSeparators(branded);
-        const auto legacy = QCoreApplication::applicationDirPath() + "/codexbar.exe";
         if (QFile::exists(legacy)) return QDir::toNativeSeparators(legacy);
     }
 #endif
@@ -309,7 +315,7 @@ void DesktopController::probe(QProcess &process, const QStringList &command, boo
     auto *deadline = new QTimer(&process);
     deadline->setSingleShot(true);
     connect(deadline, &QTimer::timeout, &process, [&process] { stop(process); });
-    auto finish = [this, &process, output, complete, generation, cost, deadline](bool failed) {
+    auto finish = [this, &process, output, complete, generation, cost, deadline](bool failed, bool failedToStart = false) {
         if (*complete) return;
         *complete = true; deadline->stop(); deadline->deleteLater();
         if (generation != m_generation) {
@@ -331,7 +337,9 @@ void DesktopController::probe(QProcess &process, const QStringList &command, boo
             auto rows = invalid ? QVariantList{} : parsed.toVariant().toList();
             const auto failedRow = [](const QVariant &row) { return row.toMap().value("failed").toBool(); };
             QString failure;
-            if (rows.size() == 1 && rows.first().toMap().value("provider") == "cli" && failedRow(rows.first())) {
+            if (failedToStart) {
+                failure = tr("Could not start %1. Check the CLI path in Advanced settings.").arg(cliExecutable());
+            } else if (rows.size() == 1 && rows.first().toMap().value("provider") == "cli" && failedRow(rows.first())) {
                 failure = rows.first().toMap().value("error").toString();
                 rows.clear();
             }
@@ -341,7 +349,7 @@ void DesktopController::probe(QProcess &process, const QStringList &command, boo
                     return row.toMap().value("provider") != m_currentProvider; }), rows.end());
             if (invalid || !failure.isEmpty() || (specific && std::all_of(rows.cbegin(), rows.cend(), failedRow))) {
                 m_batchFailed = true;
-                if (!rows.isEmpty()) failure = rows.first().toMap().value("error").toString();
+                if (!rows.isEmpty() && failure.isEmpty()) failure = rows.first().toMap().value("error").toString();
                 const auto message = failure.isEmpty() ? tr("Usage unavailable") : failure;
                 const auto count = m_batchEntries.size();
                 for (const auto &entry : m_entries) {
@@ -367,12 +375,31 @@ void DesktopController::probe(QProcess &process, const QStringList &command, boo
             m_usageBatch = false;
             m_entries = m_batchEntries;
             updateLabels();
+            QVariantList succeededEntries;
+            bool statusCleared = false;
+            for (const auto &entry : m_entries) {
+                const auto map = entry.toMap();
+                if (!map.value("failed").toBool()) {
+                    succeededEntries.append(entry);
+                    const auto id = map.value("provider").toString();
+                    const auto prev = m_accountStatus.value(id).toMap().value("result").toString();
+                    if (prev == "signedOut" || prev == "cancelled" || prev == "oauthFailed" || prev == "authorized") {
+                        m_accountStatus.remove(id);
+                        statusCleared = true;
+                    }
+                }
+            }
+            if (statusCleared) emit accountStatusChanged();
+            if (!succeededEntries.isEmpty()) {
+                m_updated = QDateTime::currentMSecsSinceEpoch();
+                updateNotifications(succeededEntries);
+            }
             if (m_batchFailed) {
-                m_error = m_entries.isEmpty() && !failure.isEmpty() ? failure :
+                m_error = succeededEntries.isEmpty() && !failure.isEmpty() ? failure :
                     tr("Some usage could not be refreshed. Previous results may be out of date.");
-                m_noticeState = m_engine.newObject();
+                if (succeededEntries.isEmpty()) m_noticeState = m_engine.newObject();
             } else {
-                m_error.clear(); m_updated = QDateTime::currentMSecsSinceEpoch(); updateNotifications(m_entries);
+                m_error.clear();
             }
         }
         emit changed();
@@ -382,9 +409,9 @@ void DesktopController::probe(QProcess &process, const QStringList &command, boo
         if (output->size() > 8 * 1024 * 1024) stop(process);
     });
     connect(&process, &QProcess::readyReadStandardError, this, [&process] { process.readAllStandardError(); });
-    connect(&process, &QProcess::finished, this, [finish](int, QProcess::ExitStatus status) { finish(status != QProcess::NormalExit); });
+    connect(&process, &QProcess::finished, this, [finish](int, QProcess::ExitStatus status) { finish(status != QProcess::NormalExit, false); });
     connect(&process, &QProcess::errorOccurred, this, [finish](QProcess::ProcessError error) {
-        if (error == QProcess::FailedToStart) finish(true);
+        if (error == QProcess::FailedToStart) finish(true, true);
     });
 #ifndef Q_OS_WIN
     process.setChildProcessModifier([] { ::setsid(); });
@@ -539,7 +566,11 @@ bool DesktopController::listen(const QString &socketPath) {
 }
 
 void DesktopController::loadProviders() {
+#ifdef Q_OS_WIN
+    for (const auto &id : {"codex", "claude", "copilot", "openrouter", "antigravity", "gemini"}) {
+#else
     for (const auto &id : {"codex", "claude", "cursor", "gemini", "copilot", "antigravity"}) {
+#endif
         m_providers.append(QVariantMap{
             {"provider", id},
             {"displayName", QString(id)},
@@ -1083,6 +1114,7 @@ void DesktopController::exchangePkceCode(const QString &provider, const QString 
     it->verifier.clear();
 
     QNetworkRequest request;
+    request.setTransferTimeout(15000);
     QByteArray payload;
     if (provider == "codex") {
         request.setUrl(QUrl(QStringLiteral("https://auth.openai.com/oauth/token")));

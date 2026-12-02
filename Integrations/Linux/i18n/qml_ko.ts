@@ -83,8 +83,8 @@
     </message>
     <message>
         <location filename="../DesktopController.cpp" line="313" />
-        <source>Some usage could not be refreshed. Previous results may be out of date.</source>
-        <translation>일부 사용량을 새로 고치지 못했습니다. 이전 결과가 오래되었을 수 있습니다.</translation>
+        <source>Some usage could not be refreshed.</source>
+        <translation>일부 사용량을 새로 고치지 못했습니다.</translation>
     </message>
     <message>
         <location filename="../DesktopController.cpp" line="532" />
@@ -409,6 +409,14 @@
         <location filename="../qml/QuickView.qml" line="523" />
         <source>Credits</source>
         <translation>크레딧</translation>
+    </message>
+    <message>
+        <source>Extra usage</source>
+        <translation>추가 사용량</translation>
+    </message>
+    <message>
+        <source>Balance</source>
+        <translation>잔액</translation>
     </message>
     <message>
         <location filename="../qml/QuickView.qml" line="525" />
@@ -968,6 +976,26 @@
         <translation>실행 중인 Antigravity 앱이나 CLI를 자동으로 감지합니다.</translation>
     </message>
     <message>
+        <source>Redetect</source>
+        <translation>다시 감지</translation>
+    </message>
+    <message>
+        <source>Install Antigravity…</source>
+        <translation>Antigravity 설치…</translation>
+    </message>
+    <message>
+        <source>Install Gemini CLI…</source>
+        <translation>Gemini CLI 설치…</translation>
+    </message>
+    <message>
+        <source>Continue installation in the terminal window, then click Refresh now.</source>
+        <translation>터미널 창에서 설치를 완료한 뒤 지금 새로 고침을 누르세요.</translation>
+    </message>
+    <message>
+        <source>Opened the official download page in your browser.</source>
+        <translation>브라우저에서 공식 다운로드 페이지를 열었습니다.</translation>
+    </message>
+    <message>
         <source>Connect via this provider&apos;s CLI or local configuration.</source>
         <translation>이 공급자의 CLI 또는 로컬 설정으로 연결하세요.</translation>
     </message>
@@ -1313,6 +1341,33 @@
         <location filename="../Shared/Usage.js" line="441" />
         <source>Resets %1</source>
         <translation>%1에 재설정</translation>
+    </message>
+</context>
+<context>
+    <name>UsageCard</name>
+    <message>
+        <source>%1% used</source>
+        <translation>%1% 사용</translation>
+    </message>
+    <message>
+        <source>%1% left</source>
+        <translation>%1% 남음</translation>
+    </message>
+    <message>
+        <source>Credits</source>
+        <translation>크레딧</translation>
+    </message>
+    <message>
+        <source>%1 remaining</source>
+        <translation>%1 남음</translation>
+    </message>
+    <message>
+        <source>Extra usage</source>
+        <translation>추가 사용량</translation>
+    </message>
+    <message>
+        <source>Balance</source>
+        <translation>잔액</translation>
     </message>
 </context>
 </TS>

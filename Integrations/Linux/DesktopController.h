@@ -110,6 +110,8 @@ private:
     bool saveClaudeCredentials(const QJsonObject &tokens);
     bool clearCodexCredentials();
     bool clearClaudeCredentials();
+    bool clearGeminiCredentials();
+    bool installProviderTool(const QString &provider);
     void persistOpenRouterKey(const QString &apiKey);
     bool clearOpenRouterKey();
     QTimer m_poll, m_clock;

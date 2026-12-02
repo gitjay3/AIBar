@@ -74,11 +74,18 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 Filename: "{app}\AIBar.exe"; Parameters: "--settings"; Description: "{cm:LaunchProgram,AIBar}"; Flags: nowait postinstall skipifsilent
 
 [Code]
-procedure InitializeWizard;
+procedure FixCheckListBox(List: TNewCheckListBox);
 begin
   // Prevent TNewCheckListBox checkboxes from clipping at the left edge on High-DPI Windows 11.
-  WizardForm.TasksList.Offset := ScaleX(6);
-  WizardForm.TasksList.MinItemHeight := ScaleY(24);
+  List.Offset := ScaleX(6);
+  List.MinItemHeight := ScaleY(24);
+end;
+
+procedure InitializeWizard;
+begin
+  FixCheckListBox(WizardForm.TasksList);
+  FixCheckListBox(WizardForm.RunList);
+  FixCheckListBox(WizardForm.ComponentsList);
 end;
 
 procedure StopRunningAIBar(const AppDir: string);

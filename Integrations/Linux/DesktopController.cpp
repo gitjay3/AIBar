@@ -396,7 +396,7 @@ void DesktopController::probe(QProcess &process, const QStringList &command, boo
             }
             if (m_batchFailed) {
                 m_error = succeededEntries.isEmpty() && !failure.isEmpty() ? failure :
-                    tr("Some usage could not be refreshed. Previous results may be out of date.");
+                    tr("Some usage could not be refreshed.");
                 if (succeededEntries.isEmpty()) m_noticeState = m_engine.newObject();
             } else {
                 m_error.clear();
@@ -852,7 +852,11 @@ bool DesktopController::accountAction(const QString &provider, const QString &ac
     }
     if (provider == "codex" && action == "logout") return clearCodexCredentials();
     if (provider == "claude" && action == "logout") return clearClaudeCredentials();
+    if (provider == "gemini" && action == "logout") return clearGeminiCredentials();
     if (provider == "openrouter" && action == "logout") return clearOpenRouterKey();
+    if (action == "install" && (provider == "antigravity" || provider == "gemini")) {
+        return installProviderTool(provider);
+    }
 
     if (!(action == "login" && provider == "gemini")) return false;
 #ifdef Q_OS_WIN
@@ -1255,6 +1259,52 @@ bool DesktopController::clearClaudeCredentials() {
         refresh();
     }
     return ok;
+}
+
+bool DesktopController::clearGeminiCredentials() {
+    const QString path = geminiCredentialsPath();
+    const bool ok = !QFile::exists(path) || QFile::remove(path);
+    setAccountStatus("gemini", "logout", ok ? "signedOut" : "signOutFailed");
+    if (ok) {
+        loadSavedCredentials();
+        refresh();
+    }
+    return ok;
+}
+
+bool DesktopController::installProviderTool(const QString &provider) {
+    const QUrl fallbackUrl(provider == "antigravity"
+        ? QStringLiteral("https://antigravity.google")
+        : QStringLiteral("https://github.com/google-gemini/gemini-cli"));
+#ifdef Q_OS_WIN
+    const auto launchInTerminal = [](const QString &cmdLine) -> bool {
+        const auto terminal = QStandardPaths::findExecutable("wt");
+        return terminal.isEmpty()
+            ? QProcess::startDetached("cmd.exe", QStringList{"/c", "start", "AIBar install", "cmd.exe", "/k", cmdLine})
+            : QProcess::startDetached(terminal, QStringList{"new-tab", "cmd.exe", "/k", cmdLine});
+    };
+    const auto winget = QStandardPaths::findExecutable("winget");
+    if (provider == "antigravity") {
+        if (!winget.isEmpty()) {
+            const bool started = launchInTerminal(QStringLiteral("winget install -e --id Google.Antigravity"));
+            return setAccountStatus(provider, "install", started ? "started" : "launchFailed");
+        }
+    } else if (provider == "gemini") {
+        auto npm = QStandardPaths::findExecutable("npm");
+        if (npm.isEmpty()) npm = QStandardPaths::findExecutable("npm.cmd");
+        if (!npm.isEmpty()) {
+            const bool started = launchInTerminal(QStringLiteral("npm install -g @google/gemini-cli && gemini"));
+            return setAccountStatus(provider, "install", started ? "started" : "launchFailed");
+        }
+        if (!winget.isEmpty()) {
+            const bool started = launchInTerminal(
+                QStringLiteral("winget install -e --id OpenJS.NodeJS.LTS && \"%ProgramFiles%\\nodejs\\npm.cmd\" install -g @google/gemini-cli && \"%APPDATA%\\npm\\gemini.cmd\""));
+            return setAccountStatus(provider, "install", started ? "started" : "launchFailed");
+        }
+    }
+#endif
+    QDesktopServices::openUrl(fallbackUrl);
+    return setAccountStatus(provider, "install", "installPageOpened");
 }
 
 void DesktopController::persistOpenRouterKey(const QString &apiKey) {

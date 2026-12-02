@@ -38,7 +38,7 @@ UninstallDisplayIcon={app}\AIBar.exe
 UninstallDisplayName=AIBar
 Compression=lzma2
 SolidCompression=yes
-WizardStyle=modern
+WizardStyle=modern dynamic
 LanguageDetectionMethod=uilanguage
 ShowLanguageDialog=no
 CloseApplications=yes
@@ -50,11 +50,13 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "korean"; MessagesFile: "compiler:Languages\Korean.isl"
 
 [CustomMessages]
+english.StartupGroup=Startup:
+korean.StartupGroup=시작 옵션:
 english.AutostartTask=Start AIBar when Windows starts
 korean.AutostartTask=Windows 시작 시 AIBar 자동 실행
 
 [Tasks]
-Name: "autostart"; Description: "{cm:AutostartTask}"; GroupDescription: "{cm:AdditionalIcons}"
+Name: "autostart"; Description: "{cm:AutostartTask}"; GroupDescription: "{cm:StartupGroup}"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
@@ -72,6 +74,13 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 Filename: "{app}\AIBar.exe"; Parameters: "--settings"; Description: "{cm:LaunchProgram,AIBar}"; Flags: nowait postinstall skipifsilent
 
 [Code]
+procedure InitializeWizard;
+begin
+  // Prevent TNewCheckListBox checkboxes from clipping at the left edge on High-DPI Windows 11.
+  WizardForm.TasksList.Offset := ScaleX(6);
+  WizardForm.TasksList.MinItemHeight := ScaleY(24);
+end;
+
 procedure StopRunningAIBar(const AppDir: string);
 var
   ExePath: string;

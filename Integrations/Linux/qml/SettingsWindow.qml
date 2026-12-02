@@ -351,31 +351,9 @@ ApplicationWindow {
                 }
                 Section {
                     visible: window.pane === 1
-                    ListModel {
+                    ProviderListModel {
                         id: enabledProviderModel
-                        readonly property var rows: window.enabledProviderRows
-
-                        function sync() {
-                            for (let index = 0; index < rows.length; ++index) {
-                                const row = rows[index];
-                                let existing = index;
-                                while (existing < count && get(existing).providerId !== row.provider)
-                                    ++existing;
-                                if (existing === count) {
-                                    insert(index, {providerId: row.provider, displayName: row.displayName});
-                                } else {
-                                    if (existing !== index)
-                                        move(existing, index, 1);
-                                    if (get(index).displayName !== row.displayName)
-                                        setProperty(index, "displayName", row.displayName);
-                                }
-                            }
-                            if (count > rows.length)
-                                remove(rows.length, count - rows.length);
-                        }
-
-                        onRowsChanged: sync()
-                        Component.onCompleted: sync()
+                        rows: window.enabledProviderRows
                     }
                     Repeater {
                         model: enabledProviderModel
@@ -506,7 +484,8 @@ ApplicationWindow {
                                         textFormat: Text.PlainText
                                     }
                                     Label {
-                                        visible: !!activeRow.cred.hasSession || !!activeRow.cred.hasTokenAccounts || !!activeRow.cred.hasApiKey
+                                        visible: activeRow.conn.state !== "error" &&
+                                            (!!activeRow.cred.hasSession || !!activeRow.cred.hasTokenAccounts || !!activeRow.cred.hasApiKey)
                                         text: qsTr("Account linked")
                                         color: window.okColor
                                         font.pixelSize: 11
@@ -649,31 +628,9 @@ ApplicationWindow {
                             }
                         }
                     }
-                    ListModel {
+                    ProviderListModel {
                         id: availableProviderModel
-                        readonly property var rows: window.availableProviderRows
-
-                        function sync() {
-                            for (let index = 0; index < rows.length; ++index) {
-                                const row = rows[index];
-                                let existing = index;
-                                while (existing < count && get(existing).providerId !== row.provider)
-                                    ++existing;
-                                if (existing === count) {
-                                    insert(index, {providerId: row.provider, displayName: row.displayName});
-                                } else {
-                                    if (existing !== index)
-                                        move(existing, index, 1);
-                                    if (get(index).displayName !== row.displayName)
-                                        setProperty(index, "displayName", row.displayName);
-                                }
-                            }
-                            if (count > rows.length)
-                                remove(rows.length, count - rows.length);
-                        }
-
-                        onRowsChanged: sync()
-                        Component.onCompleted: sync()
+                        rows: window.availableProviderRows
                     }
                     Repeater {
                         model: availableProviderModel
@@ -723,7 +680,10 @@ ApplicationWindow {
                             from: 1; to: 99; editable: true
                             value: window.s.notifyThreshold
                             textFromValue: (value, locale) => value + "%"
-                            valueFromText: (text, locale) => parseInt(text)
+                            valueFromText: (text, locale) => {
+                                var parsed = parseInt(text);
+                                return isNaN(parsed) ? value : parsed;
+                            }
                             onValueModified: window.save({notifyThreshold: value})
                         }
                     }
@@ -797,7 +757,11 @@ ApplicationWindow {
                             Layout.preferredWidth: 210
                             text: window.s.executable
                             selectByMouse: true
-                            onEditingFinished: if (text.trim() !== window.s.executable) window.save({executable: text.trim()})
+                            onEditingFinished: {
+                                var trimmed = text.trim();
+                                if (trimmed !== window.s.executable) window.save({executable: trimmed});
+                                text = Qt.binding(() => window.s.executable);
+                            }
                         }
                     }
                     SettingRow {
@@ -842,6 +806,30 @@ ApplicationWindow {
             wrapMode: Text.Wrap; width: signOut.availableWidth
         }
         onAccepted: desktop.accountAction(provider, "logout")
+    }
+
+    component ProviderListModel: ListModel {
+        required property var rows
+        function sync() {
+            for (let index = 0; index < rows.length; ++index) {
+                const row = rows[index];
+                let existing = index;
+                while (existing < count && get(existing).providerId !== row.provider)
+                    ++existing;
+                if (existing === count) {
+                    insert(index, {providerId: row.provider, displayName: row.displayName});
+                } else {
+                    if (existing !== index)
+                        move(existing, index, 1);
+                    if (get(index).displayName !== row.displayName)
+                        setProperty(index, "displayName", row.displayName);
+                }
+            }
+            if (count > rows.length)
+                remove(rows.length, count - rows.length);
+        }
+        onRowsChanged: sync()
+        Component.onCompleted: sync()
     }
 
     // A titled card holding setting rows.

@@ -10,7 +10,8 @@
 # - Embeds codexbar.manifest so the CLI runs with the UTF-8 code page (non-ASCII paths such as Korean user names).
 param(
     [ValidateSet("debug", "release")] [string] $Configuration = "debug",
-    [string] $Product = "CodexBarCLI"
+    [string] $Product = "CodexBarCLI",
+    [switch] $Incremental
 )
 $ErrorActionPreference = "Stop"
 $root = Resolve-Path (Join-Path $PSScriptRoot "..\..")
@@ -32,10 +33,18 @@ $env:PATH = "$mtDir;$env:PATH"
 $manifest = Join-Path $PSScriptRoot "codexbar.manifest"
 # Release builds carry no debug info: Swift for Windows otherwise embeds ~80 MB of DWARF that packaging stripped anyway,
 # and skipping it shortens the build. SwiftFormat's and compnerd's Windows release workflows do the same.
-$debugInfo = if ($Configuration -eq "release") { @("-debug-info-format", "none") } else { @() }
+$extraFlags = @()
+if ($Configuration -eq "release") {
+    $extraFlags += @("-debug-info-format", "none")
+    if ($Incremental) { $extraFlags += @("-Xswiftc", "-no-whole-module-optimization") }
+}
+# LLVM's multithreaded lld-link is bundled with the Swift for Windows toolchain and links CodexBarCore much faster than MSVC link.exe.
+if (Get-Command lld-link -ErrorAction SilentlyContinue) {
+    $extraFlags += @("-Xswiftc", "-use-ld=lld")
+}
 Push-Location $root
 try {
-    swift build -c $Configuration --product $Product --only-use-versions-from-resolved-file @debugInfo `
+    swift build -c $Configuration --product $Product --only-use-versions-from-resolved-file @extraFlags `
         -Xcc $stlOptOut -Xcxx $stlOptOut -Xlinker /MANIFEST:EMBED -Xlinker "/MANIFESTINPUT:$manifest"
     $buildExit = $LASTEXITCODE
     # Swift Build on Windows also copies resource bundles into the package root (rayo-lang/rayo#220).

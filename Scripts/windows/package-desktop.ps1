@@ -16,7 +16,8 @@ param(
     [string] $Version,
     [switch] $Archive,
     [switch] $Installer,
-    [switch] $SkipBuild
+    [switch] $SkipBuild,
+    [switch] $SkipCli
 )
 $ErrorActionPreference = "Stop"
 $root = Resolve-Path (Join-Path $PSScriptRoot "..\..")
@@ -45,9 +46,14 @@ if ($SkipBuild) {
     if (-not $swiftRuntime) { throw "Swift runtime DLLs (swiftCore.dll) not found on PATH or under %LOCALAPPDATA%\Programs\Swift\Runtimes." }
 
     # Release builds carry no debug info (build.ps1), so the CLI needs no stripping.
-    & (Join-Path $PSScriptRoot "build.ps1") -Configuration release
-    if ($LASTEXITCODE) { exit $LASTEXITCODE }
+    if (-not $SkipCli) {
+        & (Join-Path $PSScriptRoot "build.ps1") -Configuration release
+        if ($LASTEXITCODE) { exit $LASTEXITCODE }
+    }
     $cliBin = (swift build -c release --show-bin-path).Trim()
+    if (-not (Test-Path (Join-Path $cliBin "CodexBarCLI.exe") -PathType Leaf)) {
+        throw "CodexBarCLI.exe not found in $cliBin; run without -SkipCli first."
+    }
 
     $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
     if (-not (Test-Path $vswhere)) { throw "vswhere.exe not found; install Visual Studio Build Tools." }

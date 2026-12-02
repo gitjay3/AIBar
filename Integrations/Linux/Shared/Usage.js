@@ -43,7 +43,7 @@ function rows(text, showIdentity) {
     var entries = Array.isArray(decoded) ? decoded : [decoded];
     if (!entries.length || entries.some(function(e) { return !e || typeof e.provider !== "string"; }))
         throw new Error("Invalid usage response");
-    return entries.map(function(entry, entryIndex) {
+    return entries.map(function(entry) {
         var usage = entry.usage || {};
         var identity = usage.identity || {};
         var windows = [];
@@ -97,7 +97,6 @@ function rows(text, showIdentity) {
             provider: entry.provider,
             failed: !!entry.error,
             accountLabel: showIdentity ? String(identity.accountEmail || usage.accountEmail || "") : "",
-            accountNumber: entryIndex + 1,
             plan: displayText(identity.loginMethod || usage.loginMethod, false),
             status: entry.status ? statusText(entry.status.indicator) : "",
             statusAffected: entry.status && Array.isArray(entry.status.affectedComponents) ?
@@ -453,4 +452,25 @@ function resetText(timestamp, now, mode) {
     if (mode === "absolute") return qsTr("Resets %1").arg(absolute);
     if (mode === "both") return resetLabel(timestamp, now) + " · " + absolute;
     return resetLabel(timestamp, now);
+}
+
+function formatExtraAmount(amount, currency) {
+    if (currency && currency !== "USD") return Number(amount).toFixed(2) + " " + currency;
+    return money(amount);
+}
+
+function extraUsageText(extra, remainingLabel) {
+    if (!extra) return "";
+    var cur = extra.currency || "USD";
+    var text = "";
+    if (extra.balance !== null && extra.balance !== undefined) {
+        var formatted = formatExtraAmount(extra.balance, cur);
+        text = remainingLabel ? remainingLabel.arg(formatted) : formatted;
+    } else if (extra.used !== null && extra.used !== undefined && extra.limit !== null && extra.limit !== undefined) {
+        text = formatExtraAmount(extra.used, cur) + " / " + formatExtraAmount(extra.limit, cur);
+    } else if (extra.used !== null && extra.used !== undefined) {
+        text = formatExtraAmount(extra.used, cur);
+    }
+    if (text && extra.period) text += " · " + extra.period;
+    return text;
 }

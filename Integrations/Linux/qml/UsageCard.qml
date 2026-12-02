@@ -7,6 +7,7 @@ Frame {
     id: root
     required property var entry
     property color accent: palette.highlight
+    property bool extraDetailsExpanded: false
     padding: 14
     Layout.fillWidth: true
     implicitHeight: content.implicitHeight + topPadding + bottomPadding
@@ -55,31 +56,49 @@ Frame {
                 Label { text: modelData.pace || ""; visible: desktop.settings.showPace && text !== ""; Layout.fillWidth: true; wrapMode: Text.Wrap; opacity: 0.7 }
             }
         }
-        Label {
-            text: qsTr("Credits") + ": " + qsTr("%1 remaining").arg(String(root.entry.credits))
-            visible: root.entry.credits !== null && root.entry.credits !== undefined
-        }
-        Label {
+        ColumnLayout {
+            id: cardExtraDetails
+            readonly property bool hasCredits: root.entry.credits !== null && root.entry.credits !== undefined
             readonly property var extra: root.entry.extraUsage || null
-            readonly property string amountText: {
-                if (!extra) return "";
-                var cur = extra.currency || "USD";
-                var fmt = function(v) { return cur && cur !== "USD" ? Number(v).toFixed(2) + " " + cur : Usage.money(v); };
-                var out = "";
-                if (extra.balance !== null && extra.balance !== undefined)
-                    out = qsTr("Balance") + ": " + qsTr("%1 remaining").arg(fmt(extra.balance));
-                else if (extra.used !== null && extra.used !== undefined && extra.limit !== null && extra.limit !== undefined)
-                    out = qsTr("Extra usage") + ": " + fmt(extra.used) + " / " + fmt(extra.limit);
-                else if (extra.used !== null && extra.used !== undefined)
-                    out = qsTr("Extra usage") + ": " + fmt(extra.used);
-                if (out && extra.period) out += " · " + extra.period;
-                return out;
-            }
-            text: amountText
-            visible: amountText !== ""
+            readonly property string extraTitle: extra && extra.balance !== null && extra.balance !== undefined
+                ? qsTr("Balance") : qsTr("Extra usage")
+            readonly property string rawExtraText: Usage.extraUsageText(extra, qsTr("%1 remaining"))
+            readonly property string amountText: rawExtraText !== "" ? extraTitle + ": " + rawExtraText : ""
+            readonly property bool hasExtra: amountText !== ""
+            readonly property string toggleTitle: hasCredits && hasExtra
+                ? qsTr("Credits & extra usage")
+                : hasCredits ? qsTr("Credits") : extraTitle
+            visible: hasCredits || hasExtra
             Layout.fillWidth: true
-            wrapMode: Text.Wrap
-            textFormat: Text.PlainText
+            spacing: 6
+            Button {
+                Layout.fillWidth: true
+                flat: true
+                onClicked: root.extraDetailsExpanded = !root.extraDetailsExpanded
+                contentItem: Label {
+                    text: (root.extraDetailsExpanded ? "▾ " : "▸ ") + cardExtraDetails.toggleTitle
+                    opacity: 0.75
+                    elide: Text.ElideRight
+                    textFormat: Text.PlainText
+                }
+            }
+            ColumnLayout {
+                visible: root.extraDetailsExpanded
+                Layout.fillWidth: true
+                Layout.leftMargin: 12
+                spacing: 4
+                Label {
+                    text: qsTr("Credits") + ": " + qsTr("%1 remaining").arg(String(root.entry.credits))
+                    visible: cardExtraDetails.hasCredits
+                }
+                Label {
+                    text: cardExtraDetails.amountText
+                    visible: cardExtraDetails.hasExtra
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    textFormat: Text.PlainText
+                }
+            }
         }
         Repeater {
             model: root.entry.details || []

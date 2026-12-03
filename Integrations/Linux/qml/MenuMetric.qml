@@ -88,6 +88,7 @@ ColumnLayout {
         interval: 30000
         running: root.visible
         repeat: true
+        triggeredOnStart: true
         onTriggered: now = Date.now()
     }
 }

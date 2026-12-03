@@ -103,6 +103,9 @@ ApplicationWindow {
     }
     function supportsSignIn(id) {
         if (isBrowserOAuth(id)) return true;
+        // Re-evaluate after refresh or account actions (e.g. installing a CLI tool).
+        void(desktop.entries);
+        void(desktop.accountStatus);
         if (id === "gemini") return typeof desktop.hasLocalCli === "function" ? !!desktop.hasLocalCli("gemini") : false;
         return false;
     }
@@ -115,7 +118,10 @@ ApplicationWindow {
         var entry = providerEntry(id);
         return !!entry && !entry.failed;
     }
-    function signInButtonLabel(id) {
+    function signInButtonLabel(id, signedIn, connState) {
+        if (signedIn) {
+            return connState === "error" ? qsTr("Sign in again…") : qsTr("Switch account…");
+        }
         if (id === "codex") return qsTr("Sign in with ChatGPT…");
         if (id === "claude") return qsTr("Sign in with Claude…");
         if (id === "copilot") return qsTr("Sign in with GitHub…");
@@ -488,7 +494,7 @@ ApplicationWindow {
                                         textFormat: Text.PlainText
                                     }
                                     Label {
-                                        visible: activeRow.conn.state !== "error" &&
+                                        visible: activeRow.conn.state !== "ok" && activeRow.conn.state !== "error" &&
                                             (!!activeRow.cred.hasSession || !!activeRow.cred.hasTokenAccounts || !!activeRow.cred.hasApiKey)
                                         text: qsTr("Account linked")
                                         color: window.okColor
@@ -518,12 +524,16 @@ ApplicationWindow {
                                     }
                                     Button {
                                         visible: activeRow.hasSignIn
-                                        text: window.signInButtonLabel(activeRow.providerId)
+                                        text: window.signInButtonLabel(activeRow.providerId, activeRow.signedIn, activeRow.conn.state)
                                         enabled: !activeRow.inProgress
                                         onClicked: desktop.accountAction(activeRow.providerId, "login")
                                     }
                                     Button {
-                                        readonly property bool installed: typeof desktop.hasLocalCli === "function" && !!desktop.hasLocalCli("antigravity")
+                                        readonly property bool installed: {
+                                            void(desktop.entries);
+                                            void(desktop.accountStatus);
+                                            return typeof desktop.hasLocalCli === "function" && !!desktop.hasLocalCli("antigravity");
+                                        }
                                         visible: activeRow.providerId === "antigravity" && activeRow.conn.state !== "ok"
                                         text: installed ? qsTr("Sign in with Antigravity CLI…") : qsTr("Install Antigravity CLI…")
                                         onClicked: desktop.accountAction("antigravity", installed ? "login" : "install")

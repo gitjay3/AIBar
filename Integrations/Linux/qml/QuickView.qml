@@ -16,7 +16,8 @@ ApplicationWindow {
     readonly property int maxExpandedHeight: Math.min(680, availableHeight)
     // Sized from where the credits/extra section is heading, not its animated height: the window resizes once
     // when the section is toggled instead of on every frame of the open/close animation.
-    readonly property real targetBodyHeight: bodyContent.height - extraDetailsClip.height +
+    readonly property real targetBodyHeight: bodyContent.height -
+        (extraDetailsSection.visible ? extraDetailsClip.height : 0) +
         (extraDetailsSection.visible && extraDetailsExpanded ? extraDetailsBody.implicitHeight : 0)
     readonly property int naturalHeight: Math.min(maxExpandedHeight,
         expandedHeightPreference || Math.max(360, Math.ceil(targetBodyHeight + 286)))
@@ -52,11 +53,18 @@ ApplicationWindow {
     readonly property var capsuleEntry: selectedEntry || desktop.entries[0]
     property double capsuleNow: Date.now()
     onPinnedChanged: if (pinned) capsuleNow = Date.now()
+    Timer {
+        interval: 30000
+        running: window.visible && window.pinned
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: window.capsuleNow = Date.now()
+    }
     readonly property string capsuleSummary: {
         const entry = capsuleEntry;
         if (!entry) return desktop.busy ? qsTr("Loading usage…") : qsTr("Usage unavailable");
         const mode = desktop.settings.quotaDisplay;
-        const quotas = entry.windows.slice(0, 2).map(metric =>
+        const quotas = Usage.displayWindows(entry).slice(0, 2).map(metric =>
             metric.label + " " + Usage.quotaValue(metric.remaining, mode) + "%");
         const values = quotas.length ? quotas.join(" · ") + (mode === "used" ? " " + qsTr("used") : " " + qsTr("left")) : qsTr("Usage unavailable");
         return window.providerLabel(entry.provider) + " · " + values + (desktop.stale ? " · " + qsTr("Stale") : "");
@@ -76,7 +84,7 @@ ApplicationWindow {
         Qt.callLater(fitWindow);
         if (!value) settleFrame.restart();
         if (!value) pinButton.forceActiveFocus();
-        else expandButton.forceActiveFocus();
+        else if (!capsuleShowAll || desktop.entries.length <= 1) expandButton.forceActiveFocus();
     }
     property int selectedIndex: 0 // Entries may include multiple accounts.
     property int lastSelectedIndex: 0
@@ -796,11 +804,16 @@ ApplicationWindow {
                             rightPadding: 8
                             hoverEnabled: true
                             onClicked: {
-                                // The tab-switch height hold must not apply here: opening fits the window to the
-                                // expanded section at once; closing gives the space back after the close animation.
-                                window.extraDetailsExpanded = !window.extraDetailsExpanded;
-                                if (window.extraDetailsExpanded) window.heldHeight = 0;
-                                else collapseSettle.restart();
+                                // Opening clears any prior hold before growing so naturalHeight locks in the new
+                                // expanded height; closing keeps that height until the collapse animation finishes.
+                                if (!window.extraDetailsExpanded) {
+                                    collapseSettle.stop();
+                                    window.heldHeight = 0;
+                                    window.extraDetailsExpanded = true;
+                                } else {
+                                    window.extraDetailsExpanded = false;
+                                    collapseSettle.restart();
+                                }
                             }
                             Accessible.name: extraDetailsSection.toggleTitle
                             Accessible.role: Accessible.Button

@@ -184,7 +184,7 @@ ApplicationWindow {
                 Layout.rightMargin: 6
                 spacing: 6
                 Image {
-                    source: "qrc:/icon.svg"
+                    source: Qt.platform.os === "windows" ? "qrc:/icon.png" : "qrc:/icon.svg"
                     Layout.preferredWidth: 16
                     Layout.preferredHeight: 16
                     sourceSize: Qt.size(32, 32)

@@ -173,7 +173,12 @@ int main(int argc, char **argv) {
     app.setApplicationDisplayName(kAppBrand);
     app.setDesktopFileName("com.steipete.CodexBar");
     app.setQuitOnLastWindowClosed(false);
-    app.setWindowIcon(QIcon(":/icon.svg"));
+#ifdef Q_OS_WIN
+    const QIcon appIcon(QStringLiteral(":/icon.png"));
+#else
+    const QIcon appIcon(QStringLiteral(":/icon.svg"));
+#endif
+    app.setWindowIcon(appIcon);
 #ifdef Q_OS_WIN
     // Windows 11 look (Qt 6.8+); the Linux build keeps Fusion so tiled desktops render consistently.
     QQuickStyle::setStyle("FluentWinUI3");
@@ -181,7 +186,7 @@ int main(int argc, char **argv) {
     // The installer's Start menu shortcut carries the same ID (Scripts/windows/installer.iss).
     {
         const auto toastIcon = runtime + "/toast-icon.png";
-        if (!QFileInfo::exists(toastIcon)) QIcon(":/icon.svg").pixmap(256, 256).save(toastIcon, "PNG");
+        appIcon.pixmap(256, 256).save(toastIcon, "PNG");
         WindowsToast::registerApp(kToastAppId, QString(kAppBrand).toStdWString(),
             QDir::toNativeSeparators(toastIcon).toStdWString());
     }
@@ -253,7 +258,7 @@ int main(int argc, char **argv) {
     engine.rootContext()->setContextProperty("desktop", &controller);
     engine.load(QUrl("qrc:/qml/Main.qml"));
     if (engine.rootObjects().isEmpty()) return 1;
-    QSystemTrayIcon tray(QIcon(":/icon.svg"));
+    QSystemTrayIcon tray(appIcon);
     QMenu menu;
     // Windows: false while the taskbar layout cannot show the widget (vertical or auto-hide), which forces the tray
     // icon visible; refreshTrayVisibility re-applies it (set once updateTray exists).
@@ -624,7 +629,7 @@ int main(int argc, char **argv) {
                 ? QCoreApplication::translate("Tray", "Usage unavailable") : controller.summary()) +
             " · " + (used ? QCoreApplication::translate("Tray", "used") : QCoreApplication::translate("Tray", "remaining")) +
             (controller.stale() ? " · " + QCoreApplication::translate("Tray", "out of date") : QString()));
-        if (controller.settings().value("trayStyle") == "icon") { tray.setIcon(QIcon(":/icon.svg")); return; }
+        if (controller.settings().value("trayStyle") == "icon") { tray.setIcon(appIcon); return; }
         QVariantList windows;
         if (!controller.entries().isEmpty()) windows = controller.entries().first().toMap().value("windows").toList();
         QPixmap pixmap(64, 64); pixmap.fill(Qt::transparent);

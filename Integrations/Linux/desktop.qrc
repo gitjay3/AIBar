@@ -10,4 +10,5 @@
   <file>qml/UsageCard.qml</file>
   <file>qml/UsageChart.qml</file>
   <file>icon.svg</file>
+  <file>icon.png</file>
 </qresource></RCC>

@@ -38,6 +38,8 @@ class DesktopController : public QObject {
     Q_PROPERTY(bool stale READ stale NOTIFY changed)
     Q_PROPERTY(bool reduceMotion READ reduceMotion NOTIFY motionChanged)
     Q_PROPERTY(QString updated READ updated NOTIFY changed)
+    // {state: "idle"|"checking"|"available"|"upToDate"|"error", currentVersion, latestVersion, downloadUrl, releaseUrl, isPortable}
+    Q_PROPERTY(QVariantMap updateInfo READ updateInfo NOTIFY updateInfoChanged)
 
 public:
     explicit DesktopController(const QString &cliOverride, QObject *parent = nullptr);
@@ -76,6 +78,9 @@ public:
     Q_INVOKABLE void copySummary();
     Q_INVOKABLE void fitQuickView(QWindow *window, bool compact);
     Q_INVOKABLE void fitDesktopWindow(QWindow *window);
+    QVariantMap updateInfo() const { return m_updateInfo; }
+    Q_INVOKABLE void checkForUpdates(bool manual = false);
+    Q_INVOKABLE void openUpdateDownload();
     QJsonObject snapshot() const;
 
 signals:
@@ -83,6 +88,7 @@ signals:
     void settingsChanged();
     void motionChanged();
     void accountStatusChanged();
+    void updateInfoChanged();
     void windowRequested(const QString &page);
     void quickViewToggleRequested();
     void trayMenuRequested();
@@ -93,7 +99,9 @@ private:
     QJSEngine m_engine;
     QJSValue m_usageModel, m_noticeModel, m_noticeState;
     QProcess m_usage, m_cost, m_catalog, m_creds, m_copilotAuth;
-    QTimer m_usageDeadline, m_costDeadline, m_catalogDeadline, m_credsDeadline;
+    QTimer m_usageDeadline, m_costDeadline, m_catalogDeadline, m_credsDeadline, m_updateTimer;
+    QPointer<QNetworkReply> m_updateReply;
+    QVariantMap m_updateInfo;
     QNetworkAccessManager m_network;
     struct PkceSession {
         QString verifier;

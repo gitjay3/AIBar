@@ -1017,6 +1017,11 @@ ApplicationWindow {
             Layout.leftMargin: 12; Layout.rightMargin: 12
             Layout.topMargin: 6; Layout.bottomMargin: 8
             spacing: 1
+            ActionRow {
+                visible: !!desktop.updateInfo && desktop.updateInfo.state === "available"
+                text: qsTr("Download update (%1)").arg(desktop.updateInfo ? desktop.updateInfo.latestVersion || "" : "")
+                onClicked: { window.hide(); desktop.openUpdateDownload(); }
+            }
             ActionRow { text: qsTr("Refresh"); enabled: !desktop.busy; onClicked: desktop.refresh() }
             ActionRow { text: qsTr("Settings…"); onClicked: window.openPage("settings") }
             ActionRow { text: qsTr("About %1").arg(window.appName); onClicked: about.open() }

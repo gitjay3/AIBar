@@ -314,7 +314,7 @@ CLI install:
 - 🧿 [oracle](https://askoracle.dev) — Ask the oracle when you're stuck. Invoke GPT-5 Pro with a custom context and files.
 
 ## Looking for a Windows version?
-- [Windows build](docs/windows.md) — Native Windows CLI and the Qt desktop app as a tray app, built from this repository (no installer yet).
+- [Windows build](docs/windows.md) — Native Windows CLI (`aibar-cli.exe`) and Qt tray app (`AIBar.exe`), with per-user installer (`-setup.exe`) and portable ZIP.
 - [Win-CodexBar](https://github.com/Finesssee/Win-CodexBar)
 - [CodexBar for Windows](https://github.com/hinneslung/CodexBar-for-Windows) — Native Windows tray app powered by the original CodexBar CLI through WSL2; x64 and ARM64 installers.
 

@@ -445,13 +445,43 @@ function providerColor(id, fallback) {
 
 function quotaValue(remaining, mode) { return mode === "used" ? 100 - remaining : remaining; }
 
-function resetText(timestamp, now, mode) {
+function resetText(timestamp, now, mode, remaining) {
     var date = new Date(timestamp);
     if (!timestamp || !isFinite(date.getTime())) return qsTr("Reset time unavailable");
+    var minutes = Math.ceil((date.getTime() - now) / 60000);
+    // An untouched 100% window often reports a past reset timestamp until the next request starts a new window.
+    if (remaining !== undefined && remaining !== null && remaining >= 100 && minutes <= 0) return "";
     var absolute = date.toLocaleString();
     if (mode === "absolute") return qsTr("Resets %1").arg(absolute);
     if (mode === "both") return resetLabel(timestamp, now) + " · " + absolute;
     return resetLabel(timestamp, now);
+}
+
+// Group Antigravity quota pools by model family (Gemini, then Claude/GPT, then others) with shorter
+// cadences (e.g. 5-hour) before longer cadences (e.g. weekly) for visual display, without altering
+// entry.windows[0] used by the tray summary.
+function displayWindows(entry) {
+    var list = entry && entry.windows;
+    if (!list || typeof list.length !== "number") return [];
+    if (entry.provider !== "antigravity" || list.length <= 1) return list;
+    function familyRank(win) {
+        var key = String(win.key || "").toLowerCase();
+        var label = String(win.label || "").toLowerCase();
+        if (key.indexOf("gemini") >= 0 || label.indexOf("gemini") >= 0) return 0;
+        if (key.indexOf("3p") >= 0 || key.indexOf("claude") >= 0 ||
+            label.indexOf("claude") >= 0 || label.indexOf("gpt") >= 0) return 1;
+        return 2;
+    }
+    var items = [];
+    for (var i = 0; i < list.length; ++i) items.push({w: list[i], i: i});
+    return items.sort(function(a, b) {
+        var fa = familyRank(a.w), fb = familyRank(b.w);
+        if (fa !== fb) return fa - fb;
+        var ma = a.w.minutes !== null && a.w.minutes !== undefined ? a.w.minutes : 1e9;
+        var mb = b.w.minutes !== null && b.w.minutes !== undefined ? b.w.minutes : 1e9;
+        if (ma !== mb) return ma - mb;
+        return a.i - b.i;
+    }).map(function(item) { return item.w; });
 }
 
 function formatExtraAmount(amount, currency) {

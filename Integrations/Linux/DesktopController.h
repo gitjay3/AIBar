@@ -26,8 +26,9 @@ class DesktopController : public QObject {
     Q_PROPERTY(QString error READ error NOTIFY changed)
     Q_PROPERTY(QString costError READ costError NOTIFY changed)
     Q_PROPERTY(QString configError READ configError NOTIFY settingsChanged)
-    // provider -> {action, result, ...}; result is "started", "missingCli", "missingTerminal", "launchFailed",
-    // "pending", "deviceCode", "oauthPending", "authorized", "oauthFailed", "cancelled", "signedOut", or "signOutFailed".
+    // provider -> {action, result, ...}; result is "started", "installPageOpened", "missingCli", "missingTerminal",
+    // "launchFailed", "pending", "deviceCode", "oauthPending", "authorized", "oauthFailed", "cancelled",
+    // "signedOut", or "signOutFailed".
     Q_PROPERTY(QVariantMap accountStatus READ accountStatus NOTIFY accountStatusChanged)
     // provider -> {hasApiKey, hasTokenAccounts} from redacted `config dump`.
     Q_PROPERTY(QVariantMap savedCredentials READ savedCredentials NOTIFY accountStatusChanged)

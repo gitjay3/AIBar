@@ -15,30 +15,27 @@ ApplicationWindow {
         : Screen.desktopAvailableHeight > 32 ? Screen.desktopAvailableHeight - 32 : 680
     readonly property int maxExpandedHeight: Math.min(680, availableHeight)
     readonly property int expandedHeight: Math.min(maxExpandedHeight,
-        expandedHeightPreference || Math.max(360, Math.ceil(bodyContent.height + 275)))
+        expandedHeightPreference || Math.max(360, Math.ceil(bodyContent.height + 286)))
     height: expandedHeight
     minimumWidth: pinned ? 180 : Math.min(360, trayWorkArea.width || 360)
-    minimumHeight: pinned ? 40 : Math.min(320, maxExpandedHeight)
+    minimumHeight: pinned ? capsuleHeight : Math.min(320, maxExpandedHeight)
     property bool pinned: false
+    property bool capsuleShowAll: false
+    readonly property bool canCycleCapsule: desktop.entries.length > 1
+    readonly property int capsuleHeight: capsuleShowAll && desktop.entries.length > 1
+        ? Math.min(maxExpandedHeight, desktop.entries.length * 46 + 16)
+        : 54
+    function cycleProvider(step) {
+        if (desktop.entries.length <= 1) return;
+        const count = desktop.entries.length;
+        selectedIndex = ((selectedIndex < 0 ? 0 : selectedIndex) + step + count) % count;
+    }
     property int expandedWidth: 420
     property int expandedHeightPreference: 0
     property int expandedFlags
     readonly property var capsuleEntry: selectedEntry || desktop.entries[0]
-    readonly property bool capsuleRefreshFailed: !!desktop.error || !!(capsuleEntry && capsuleEntry.failed)
-    readonly property string capsuleStatus: desktop.busy ? qsTr("Refreshing…") :
-        capsuleRefreshFailed ? qsTr("Refresh failed") :
-        desktop.stale ? qsTr("Stale") : !capsuleEntry || !capsuleEntry.windows.length ? qsTr("No usage") :
-        desktop.updated ? qsTr("Up to date") : qsTr("Waiting…")
-    readonly property string capsuleStatusIcon: desktop.busy ? "↻" :
-        capsuleRefreshFailed ? "!" :
-        desktop.stale ? "◷" : capsuleStatus === qsTr("Up to date") ? "✓" : "…"
     property double capsuleNow: Date.now()
     onPinnedChanged: if (pinned) capsuleNow = Date.now()
-    readonly property string refreshCadence: {
-        const seconds = desktop.settings.refreshSeconds;
-        if (!seconds) return "";
-        return seconds % 60 === 0 ? qsTr("Every %1 min").arg(seconds / 60) : qsTr("Every %1 s").arg(seconds);
-    }
     readonly property string capsuleSummary: {
         const entry = capsuleEntry;
         if (!entry) return desktop.busy ? qsTr("Loading usage…") : qsTr("Usage unavailable");
@@ -59,15 +56,26 @@ ApplicationWindow {
         pinned = value;
         flags = value ? Qt.Window | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.NoDropShadowWindowHint : expandedFlags;
         width = value ? capsuleWidth : Qt.binding(() => expandedWidthForScreen);
-        height = value ? 40 : Qt.binding(() => expandedHeight);
+        height = value ? capsuleHeight : Qt.binding(() => expandedHeight);
         Qt.callLater(fitWindow);
         if (!value) settleFrame.restart();
         if (!value) pinButton.forceActiveFocus();
         else expandButton.forceActiveFocus();
     }
     property int selectedIndex: 0 // Entries may include multiple accounts.
+    property int lastSelectedIndex: 0
+    property int transitionDirection: 1
     property bool extraDetailsExpanded: false
-    onSelectedIndexChanged: extraDetailsExpanded = false
+    onSelectedIndexChanged: {
+        extraDetailsExpanded = false;
+        if (selectedIndex !== lastSelectedIndex && selectedIndex >= 0 && lastSelectedIndex >= 0) {
+            transitionDirection = selectedIndex > lastSelectedIndex ? 1 : -1;
+            selectedColumn.opacity = 0;
+            selectedColumn.slideOffset = 10 * transitionDirection;
+            tabSwitchTransition.restart();
+        }
+        lastSelectedIndex = selectedIndex;
+    }
     readonly property var selectedEntry: selectedIndex >= 0 && selectedIndex < desktop.entries.length ?
         desktop.entries[selectedIndex] : null
     readonly property var selectedCost: selectedEntry ? costFor(selectedEntry.provider) : null
@@ -110,7 +118,9 @@ ApplicationWindow {
         }
     }
     SystemPalette { id: nativePalette }
-    readonly property int capsuleWidth: Math.max(180, capsuleRow.implicitWidth + 45)
+    readonly property int capsuleWidth: capsuleShowAll && desktop.entries.length > 1
+        ? Math.min(expandedWidthForScreen, 360)
+        : Math.max(180, Math.ceil(capsuleSingleBar.implicitWidth + 16))
     function fitWindow() { desktop.fitQuickView(window, pinned); }
     // Native frame changes can adjust the client size after the flags are restored.
     Timer {
@@ -129,31 +139,52 @@ ApplicationWindow {
         width = capsuleWidth;
         Qt.callLater(fitWindow);
     }
-    color: pinned ? "transparent" : nativePalette.window
+    onCapsuleHeightChanged: if (pinned) {
+        height = capsuleHeight;
+        Qt.callLater(fitWindow);
+    }
+    readonly property bool isWindows: Qt.platform.os === "windows"
+    color: pinned && !isWindows ? "transparent" : nativePalette.window
     background: Rectangle {
-        radius: window.pinned ? height / 2 : 0
+        radius: window.pinned && !window.isWindows ? height / 2 : 0
         color: nativePalette.window
+        border.width: window.pinned && window.isWindows ? 1 : 0
+        border.color: window.dividerColor
     }
 
-    RowLayout {
+    Item {
         anchors.fill: parent
-        anchors.leftMargin: 5
-        anchors.rightMargin: 10
         visible: window.pinned
-        spacing: 3
+
+        WheelHandler {
+            enabled: window.pinned && !window.capsuleShowAll && window.canCycleCapsule
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            onWheel: function(event) {
+                if (event.angleDelta.y > 0 || event.angleDelta.x > 0) window.cycleProvider(-1);
+                else if (event.angleDelta.y < 0 || event.angleDelta.x < 0) window.cycleProvider(1);
+            }
+        }
+
+        // Top drag strip across the full width (replaces the left 6-dot grip)
         Item {
-            Layout.preferredWidth: 22
-            Layout.fillHeight: true
-            Grid {
-                anchors.centerIn: parent
-                columns: 2
-                spacing: 2
-                Repeater {
-                    model: 6
-                    Rectangle { width: 2; height: 2; radius: 1; color: window.secondaryText }
-                }
+            id: capsuleDragHandle
+            anchors.top: parent.top
+            anchors.left: parent.left
+            anchors.right: parent.right
+            height: 11
+            Rectangle {
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.top: parent.top
+                anchors.topMargin: 4
+                width: 32
+                height: 3
+                radius: 1.5
+                color: capsuleDragMouse.containsMouse ? window.primaryText : window.secondaryText
+                opacity: capsuleDragMouse.containsMouse ? 0.6 : 0.35
+                Behavior on opacity { NumberAnimation { duration: 120 } }
             }
             MouseArea {
+                id: capsuleDragMouse
                 anchors.fill: parent
                 cursorShape: Qt.SizeAllCursor
                 hoverEnabled: true
@@ -163,36 +194,48 @@ ApplicationWindow {
                 onPressed: window.startSystemMove()
             }
         }
-        ToolButton {
-            id: expandButton
-            objectName: "expandQuickView"
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            padding: 0
-            hoverEnabled: true
-            readonly property string statusDescription: window.capsuleStatus + (window.refreshCadence ? " · " + window.refreshCadence : "") +
-                (window.capsuleEntry ? window.capsuleEntry.windows.slice(0, 2).map(metric =>
-                    "\n" + metric.label + " · " + Usage.resetText(metric.resetsAt, window.capsuleNow, "countdown")).join("") : "")
-            Accessible.name: qsTr("Expand Quick View.") + " " + window.capsuleSummary + ". " +
-                statusDescription
-            background: Rectangle {
-                radius: height / 2
-                color: expandButton.hovered || expandButton.down ? window.hoverColor : "transparent"
-                border.width: expandButton.visualFocus ? 1 : 0
-                border.color: window.accent
+
+        // Single-provider compact bar (with quick prev/next, mouse wheel, and show-all toggle)
+        RowLayout {
+            id: capsuleSingleBar
+            anchors.top: capsuleDragHandle.bottom
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.leftMargin: 6
+            anchors.rightMargin: 6
+            anchors.bottomMargin: 4
+            visible: !window.capsuleShowAll || desktop.entries.length <= 1
+            spacing: 4
+            CapsuleIconButton {
+                objectName: "capsulePrevButton"
+                visible: window.canCycleCapsule
+                glyph: "‹"
+                glyphSize: 15
+                tip: qsTr("Previous provider")
+                onClicked: window.cycleProvider(-1)
             }
-            contentItem: RowLayout {
-                id: capsuleRow
-                spacing: 8
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.leftMargin: 6
+                Layout.rightMargin: 6
+                spacing: 10
                 Image {
+                    id: capsuleIcon
                     source: window.capsuleEntry ? "image://provider-icon/" + window.capsuleEntry.provider +
                         "?color=" + window.primaryText.toString().slice(1) : ""
                     visible: status === Image.Ready
-                    Layout.preferredWidth: 16
-                    Layout.preferredHeight: 16
-                    sourceSize: Qt.size(32, 32)
+                    Layout.preferredWidth: 18
+                    Layout.preferredHeight: 18
+                    sourceSize: Qt.size(36, 36)
+                    HoverHandler { id: capsuleIconHover }
+                    ToolTip.visible: capsuleIconHover.hovered
+                    ToolTip.delay: 400
+                    ToolTip.text: window.capsuleEntry ? window.providerLabel(window.capsuleEntry.provider) : window.appName
                 }
                 Label {
+                    visible: capsuleIcon.status !== Image.Ready
                     text: window.capsuleEntry ? window.providerLabel(window.capsuleEntry.provider) : window.appName
                     textFormat: Text.PlainText
                     font.pixelSize: 12
@@ -200,12 +243,13 @@ ApplicationWindow {
                     color: window.primaryText
                 }
                 Repeater {
-                    model: window.capsuleEntry ? window.capsuleEntry.windows.slice(0, 2) : []
+                    model: window.capsuleEntry ? Usage.displayWindows(window.capsuleEntry).slice(0, 2) : []
                     Column {
                         required property var modelData
                         readonly property int percent: Usage.quotaValue(modelData.remaining, desktop.settings.quotaDisplay)
-                        Layout.preferredWidth: 108
-                        spacing: 1
+                        Layout.preferredWidth: 120
+                        Layout.alignment: Qt.AlignVCenter
+                        spacing: 2
                         RowLayout {
                             width: parent.width
                             Label {
@@ -230,11 +274,16 @@ ApplicationWindow {
                                 width: parent.width * percent / 100
                                 height: parent.height; radius: parent.radius
                                 color: window.colorFor(window.capsuleEntry)
+                                Behavior on width { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                                Behavior on color { ColorAnimation { duration: 140 } }
                             }
                         }
                         Label {
                             readonly property double resetAt: Date.parse(modelData.resetsAt)
-                            visible: Number.isFinite(resetAt)
+                            readonly property bool hidePastFull: modelData.remaining >= 100 && resetAt <= window.capsuleNow
+                            visible: Number.isFinite(resetAt) && !hidePastFull
+                            width: parent.width
+                            elide: Text.ElideRight
                             text: resetAt <= window.capsuleNow ? qsTr("Reset due") :
                                 Usage.resetLabel(modelData.resetsAt, window.capsuleNow)
                             font.pixelSize: 10
@@ -242,19 +291,171 @@ ApplicationWindow {
                         }
                     }
                 }
-                Label {
-                    text: window.capsuleStatusIcon
-                    HoverHandler { id: statusHover }
-                    ToolTip.visible: statusHover.hovered
-                    ToolTip.delay: 700
-                    ToolTip.text: expandButton.statusDescription
-                    horizontalAlignment: Text.AlignHCenter
-                    Layout.preferredWidth: 15
-                    font.pixelSize: 14
-                    color: window.primaryText
+            }
+            CapsuleIconButton {
+                objectName: "capsuleNextButton"
+                visible: window.canCycleCapsule
+                glyph: "›"
+                glyphSize: 15
+                tip: qsTr("Next provider")
+                onClicked: window.cycleProvider(1)
+            }
+            CapsuleIconButton {
+                objectName: "capsuleShowAllToggle"
+                visible: window.canCycleCapsule
+                glyph: "▾"
+                glyphSize: 13
+                tip: qsTr("Show all providers")
+                onClicked: window.capsuleShowAll = true
+            }
+            CapsuleIconButton {
+                id: expandButton
+                objectName: "expandQuickView"
+                glyph: "⤢"
+                glyphSize: 12
+                tip: qsTr("Expand Quick View")
+                Accessible.name: qsTr("Expand Quick View.") + " " + window.capsuleSummary
+                onClicked: window.setPinned(false)
+            }
+        }
+
+        // Multi-provider compact stack (aligned columns for all active AI providers)
+        ColumnLayout {
+            anchors.top: capsuleDragHandle.bottom
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.leftMargin: 6
+            anchors.rightMargin: 6
+            anchors.bottomMargin: 4
+            visible: window.capsuleShowAll && desktop.entries.length > 1
+            spacing: 0
+            Repeater {
+                model: desktop.entries
+                ColumnLayout {
+                    id: stackEntryRow
+                    required property var modelData
+                    required property int index
+                    Layout.fillWidth: true
+                    spacing: 0
+                    Rectangle {
+                        visible: stackEntryRow.index > 0
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 1
+                        Layout.leftMargin: 6
+                        Layout.rightMargin: 6
+                        color: window.dividerColor
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 45
+                        spacing: 4
+                        ToolButton {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            leftPadding: 6
+                            rightPadding: 6
+                            topPadding: 0
+                            bottomPadding: 0
+                            hoverEnabled: true
+                            onClicked: window.selectedIndex = stackEntryRow.index
+                            background: Rectangle {
+                                radius: 6
+                                color: parent.hovered || parent.down ? window.hoverColor : "transparent"
+                            }
+                            contentItem: RowLayout {
+                                spacing: 10
+                                Item {
+                                    Layout.preferredWidth: 22
+                                    Layout.minimumWidth: 22
+                                    Layout.maximumWidth: 22
+                                    Layout.preferredHeight: 22
+                                    Image {
+                                        id: stackIcon
+                                        anchors.centerIn: parent
+                                        source: "image://provider-icon/" + stackEntryRow.modelData.provider +
+                                            "?color=" + window.primaryText.toString().slice(1)
+                                        visible: status === Image.Ready
+                                        width: 18
+                                        height: 18
+                                        sourceSize: Qt.size(36, 36)
+                                    }
+                                    Label {
+                                        anchors.centerIn: parent
+                                        visible: stackIcon.status !== Image.Ready
+                                        text: window.providerLabel(stackEntryRow.modelData.provider).slice(0, 2).toUpperCase()
+                                        textFormat: Text.PlainText
+                                        font.pixelSize: 11
+                                        font.weight: Font.DemiBold
+                                        color: window.primaryText
+                                    }
+                                    HoverHandler { id: stackIconHover }
+                                    ToolTip.visible: stackIconHover.hovered
+                                    ToolTip.delay: 400
+                                    ToolTip.text: window.providerLabel(stackEntryRow.modelData.provider)
+                                }
+                                Repeater {
+                                    model: Usage.displayWindows(stackEntryRow.modelData).slice(0, 2)
+                                    Column {
+                                        required property var modelData
+                                        readonly property int percent: Usage.quotaValue(modelData.remaining, desktop.settings.quotaDisplay)
+                                        Layout.fillWidth: true
+                                        Layout.preferredWidth: 112
+                                        Layout.alignment: Qt.AlignVCenter
+                                        spacing: 2
+                                        RowLayout {
+                                            width: parent.width
+                                            Label {
+                                                Layout.fillWidth: true
+                                                text: modelData.label
+                                                textFormat: Text.PlainText
+                                                elide: Text.ElideRight
+                                                font.pixelSize: 11
+                                                color: window.secondaryText
+                                            }
+                                            Label {
+                                                text: (desktop.settings.quotaDisplay === "used" ? qsTr("%1% used") : qsTr("%1% left")).arg(percent)
+                                                font.pixelSize: 11
+                                                font.weight: Font.DemiBold
+                                                color: window.primaryText
+                                            }
+                                        }
+                                        Rectangle {
+                                            width: parent.width; height: 3; radius: 1.5
+                                            color: window.trackColor
+                                            Rectangle {
+                                                width: parent.width * percent / 100
+                                                height: parent.height; radius: parent.radius
+                                                color: window.colorFor(stackEntryRow.modelData)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        RowLayout {
+                            Layout.preferredWidth: 46
+                            Layout.preferredHeight: 30
+                            spacing: 2
+                            CapsuleIconButton {
+                                objectName: stackEntryRow.index === 0 ? "capsuleShowOneToggle" : ""
+                                visible: stackEntryRow.index === 0
+                                glyph: "▴"
+                                glyphSize: 13
+                                tip: qsTr("Show one provider")
+                                onClicked: window.capsuleShowAll = false
+                            }
+                            CapsuleIconButton {
+                                visible: stackEntryRow.index === 0
+                                glyph: "⤢"
+                                glyphSize: 12
+                                tip: qsTr("Expand Quick View")
+                                onClicked: window.setPinned(false)
+                            }
+                        }
+                    }
                 }
             }
-            onClicked: window.setPinned(false)
         }
     }
     ColumnLayout {
@@ -308,6 +509,22 @@ ApplicationWindow {
             contentHeight: height
             flickableDirection: Flickable.HorizontalFlick
             boundsBehavior: Flickable.StopAtBounds
+            Rectangle {
+                id: tabHighlight
+                visible: window.selectedIndex >= 0 && window.selectedIndex < desktop.entries.length
+                x: 16 + Math.max(0, window.selectedIndex) * 75
+                y: 0
+                width: 72
+                height: tabs.height - 4
+                radius: 9
+                color: window.accent
+                Behavior on x {
+                    NumberAnimation {
+                        duration: 210
+                        easing.type: Easing.OutCubic
+                    }
+                }
+            }
             Row {
                 id: tabs
                 x: 16
@@ -324,7 +541,8 @@ ApplicationWindow {
                         Rectangle {
                             anchors.fill: parent; anchors.bottomMargin: 4
                             radius: 9
-                            color: selected ? window.accent : "transparent"
+                            color: !selected && tabMouse.containsMouse ? window.hoverColor : "transparent"
+                            Behavior on color { ColorAnimation { duration: 120 } }
                         }
                         Image {
                             id: providerIcon
@@ -343,6 +561,7 @@ ApplicationWindow {
                             y: 5
                             font.pixelSize: 12; font.bold: true
                             color: selected ? "white" : window.secondaryText
+                            Behavior on color { ColorAnimation { duration: 140 } }
                         }
                         Label {
                             text: window.providerLabel(modelData.provider)
@@ -353,21 +572,27 @@ ApplicationWindow {
                             font.pixelSize: 11
                             color: selected ? "white" : window.secondaryText
                             textFormat: Text.PlainText
+                            Behavior on color { ColorAnimation { duration: 140 } }
                         }
                         Rectangle {
                             x: 10; width: parent.width - 20; height: 3
                             y: parent.height - 10; radius: 2
                             color: selected ? Qt.rgba(1, 1, 1, 0.4) : window.trackColor
+                            Behavior on color { ColorAnimation { duration: 140 } }
                             Rectangle {
                                 objectName: "tabQuotaFill-" + index
                                 width: parent.width * (firstWindow ?
                                     Usage.quotaValue(firstWindow.remaining, desktop.settings.quotaDisplay) : 0) / 100
                                 height: parent.height; radius: parent.radius
                                 color: selected ? "white" : window.colorFor(modelData)
+                                Behavior on color { ColorAnimation { duration: 140 } }
                             }
                         }
                         MouseArea {
+                            id: tabMouse
                             anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
                             activeFocusOnTab: true
                             Accessible.role: Accessible.Button
                             Accessible.name: window.providerLabel(modelData.provider) +
@@ -406,9 +631,29 @@ ApplicationWindow {
                 }
 
                 Column {
+                    id: selectedColumn
+                    property real slideOffset: 0
                     visible: window.selectedEntry !== null
-                    x: 20; width: parent.width - 40
+                    x: 20 + slideOffset; width: parent.width - 40
                     spacing: 12
+                    ParallelAnimation {
+                        id: tabSwitchTransition
+                        NumberAnimation {
+                            target: selectedColumn
+                            property: "opacity"
+                            from: 0
+                            to: 1
+                            duration: 170
+                            easing.type: Easing.OutCubic
+                        }
+                        NumberAnimation {
+                            target: selectedColumn
+                            property: "slideOffset"
+                            to: 0
+                            duration: 190
+                            easing.type: Easing.OutCubic
+                        }
+                    }
                     RowLayout {
                         width: parent.width
                         Label {
@@ -470,7 +715,7 @@ ApplicationWindow {
                     }
                     Rectangle { width: parent.width; height: 1; color: window.dividerColor }
                     Repeater {
-                        model: window.selectedEntry ? window.selectedEntry.windows : []
+                        model: window.selectedEntry ? Usage.displayWindows(window.selectedEntry) : []
                         MenuMetric {
                             required property var modelData
                             width: parent.width
@@ -524,34 +769,49 @@ ApplicationWindow {
                                 color: parent.hovered ? window.hoverColor : "transparent"
                             }
                         }
-                        ColumnLayout {
-                            objectName: "extraDetailsBody"
-                            visible: window.extraDetailsExpanded
+                        Item {
+                            id: extraDetailsClip
                             Layout.fillWidth: true
-                            Layout.leftMargin: 12
-                            spacing: 8
-                            ColumnLayout {
-                                visible: extraDetailsSection.hasCredits
-                                Layout.fillWidth: true
-                                spacing: 4
-                                Label { text: qsTr("Credits"); color: window.primaryText; font.pixelSize: 14; font.weight: Font.DemiBold }
-                                Label {
-                                    text: window.selectedEntry ? qsTr("%1 remaining").arg(String(window.selectedEntry.credits)) : ""
-                                    color: window.secondaryText; font.pixelSize: 13
-                                }
+                            Layout.preferredHeight: window.extraDetailsExpanded ? extraDetailsBody.implicitHeight : 0
+                            clip: true
+                            Behavior on Layout.preferredHeight {
+                                NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
                             }
                             ColumnLayout {
-                                visible: extraDetailsSection.hasExtra
-                                Layout.fillWidth: true
-                                spacing: 4
-                                Label {
-                                    text: extraDetailsSection.extraTitle
-                                    color: window.primaryText; font.pixelSize: 14; font.weight: Font.DemiBold
+                                id: extraDetailsBody
+                                objectName: "extraDetailsBody"
+                                visible: window.extraDetailsExpanded || extraDetailsClip.height > 0
+                                opacity: window.extraDetailsExpanded ? 1 : 0
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.leftMargin: 12
+                                spacing: 8
+                                Behavior on opacity {
+                                    NumberAnimation { duration: 150 }
                                 }
-                                Label {
-                                    text: extraDetailsSection.summaryText
-                                    color: window.secondaryText; font.pixelSize: 13
-                                    Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
+                                ColumnLayout {
+                                    visible: extraDetailsSection.hasCredits
+                                    Layout.fillWidth: true
+                                    spacing: 4
+                                    Label { text: qsTr("Credits"); color: window.primaryText; font.pixelSize: 14; font.weight: Font.DemiBold }
+                                    Label {
+                                        text: window.selectedEntry ? qsTr("%1 remaining").arg(String(window.selectedEntry.credits)) : ""
+                                        color: window.secondaryText; font.pixelSize: 13
+                                    }
+                                }
+                                ColumnLayout {
+                                    visible: extraDetailsSection.hasExtra
+                                    Layout.fillWidth: true
+                                    spacing: 4
+                                    Label {
+                                        text: extraDetailsSection.extraTitle
+                                        color: window.primaryText; font.pixelSize: 14; font.weight: Font.DemiBold
+                                    }
+                                    Label {
+                                        text: extraDetailsSection.summaryText
+                                        color: window.secondaryText; font.pixelSize: 13
+                                        Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
+                                    }
                                 }
                             }
                         }
@@ -623,7 +883,7 @@ ApplicationWindow {
                         }
                     }
                 }
-                Item { height: 6 }
+                Item { width: 1; height: 18 }
             }
         }
 
@@ -649,6 +909,30 @@ ApplicationWindow {
             Button { text: qsTr("OK"); DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole }
         }
         Label { text: window.appName + " " + Qt.application.version; padding: 14 }
+    }
+    component CapsuleIconButton: ToolButton {
+        required property string glyph
+        property int glyphSize: 13
+        property string tip: ""
+        Layout.preferredWidth: 22
+        Layout.preferredHeight: 30
+        padding: 0
+        hoverEnabled: true
+        Accessible.name: tip
+        ToolTip.visible: hovered && tip !== ""
+        ToolTip.delay: 600
+        ToolTip.text: tip
+        contentItem: Label {
+            text: parent.glyph
+            font.pixelSize: parent.glyphSize
+            color: parent.hovered ? window.primaryText : window.secondaryText
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+        }
+        background: Rectangle {
+            radius: 6
+            color: parent.hovered || parent.down ? window.hoverColor : "transparent"
+        }
     }
     component ActionRow: Button {
         Layout.fillWidth: true

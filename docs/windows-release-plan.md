@@ -1,6 +1,6 @@
 # AIBar Windows 빌드의 GitHub Releases 배포 계획
 
-다른 프로젝트의 배포 사례는 [windows-github-release-practices.md](windows-github-release-practices.md)에 정리했다. 이 문서는 그 결과를 바탕으로 AIBar에 적용할 파이프라인을 정하고, 각 결정의 근거를 1차 출처(GitHub Docs, Microsoft Learn, Qt·Inno Setup·SignPath 문서, 각 액션 저장소)에 연결한다. 확인 시점은 2026-11-30이다.
+> 참고: 이 문서는 2026-11-30에 작성된 초기 배포 설계 기록이다. 1단계(GitHub Actions + 포터블 ZIP)와 3단계(Inno Setup 사용자별 설치 파일, `AIBar.exe` / `aibar-cli.exe`)는 이미 구현돼 운영 중이며, 현재 빌드·릴리스 절차는 [windows.md](windows.md)를 따른다.
 
 ## 현재 상태
 

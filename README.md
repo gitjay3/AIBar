@@ -30,9 +30,9 @@
 </div>
 
 > [!NOTE]
-> **Fork Notice:** **AIBar** is a Windows 10/11 port and fork of [CodexBar](https://github.com/steipete/CodexBar) by [steipete](https://github.com/steipete).
-> Looking for macOS or Linux? Visit the [upstream CodexBar repository](https://github.com/steipete/CodexBar).
-> Please report Windows-specific issues in [gitjay3/AIBar Issues](https://github.com/gitjay3/AIBar/issues).
+> **Fork Notice:** **AIBar** is a Windows 10/11 port and fork of [CodexBar](https://github.com/steipete/CodexBar) by [steipete](https://github.com/steipete).<br>
+> Looking for macOS or Linux? Visit the [upstream CodexBar repository](https://github.com/steipete/CodexBar).<br>
+> Please report Windows issues in [gitjay3/AIBar Issues](https://github.com/gitjay3/AIBar/issues).
 
 ---
 
@@ -85,11 +85,12 @@ Requires **Windows 10 (1903+)** or **Windows 11 x64**.
 
 | Package | File | Notes |
 | --- | --- | --- |
-| **Installer (recommended)** | [`AIBar-*-windows-x64-setup.exe`](https://github.com/gitjay3/AIBar/releases/latest) | Per-user install (`%LOCALAPPDATA%\Programs\AIBar`). Upgrading automatically closes the running app and keeps your settings and accounts. |
-| **Portable ZIP** | [`AIBar-*-windows-x64.zip`](https://github.com/gitjay3/AIBar/releases/latest) | Extract and run `AIBar\AIBar.exe` with no installation required. |
+| **Installer (recommended)** | [`AIBar-*-windows-x64-setup.exe`](https://github.com/gitjay3/AIBar/releases/latest) | Per-user install (`%LOCALAPPDATA%\Programs\AIBar`).<br>Upgrading closes the running app automatically and keeps your settings and accounts. |
+| **Portable ZIP** | [`AIBar-*-windows-x64.zip`](https://github.com/gitjay3/AIBar/releases/latest) | Extract and run `AIBar\AIBar.exe`.<br>No installation required. |
 
 > [!TIP]
-> Open-source builds are currently unsigned. If Windows SmartScreen warns on first run, click **More info** -> **Run anyway**.
+> Open-source builds are currently unsigned.<br>
+> If Windows SmartScreen warns on first run, click **More info** -> **Run anyway**.
 
 <details id="verify-releases">
 <summary><strong>Verify Releases (GitHub Artifact Attestations)</strong></summary>

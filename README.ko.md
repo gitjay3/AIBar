@@ -30,8 +30,8 @@
 </div>
 
 > [!NOTE]
-> **포크 안내:** **AIBar**는 [steipete](https://github.com/steipete)의 [CodexBar](https://github.com/steipete/CodexBar)를 Windows 10/11 환경에 맞게 포팅하고 확장한 오픈소스 포크입니다.
-> macOS 또는 Linux 버전은 [원본 CodexBar 저장소](https://github.com/steipete/CodexBar)를 이용해 주세요.
+> **포크 안내:** **AIBar**는 [steipete](https://github.com/steipete)의 [CodexBar](https://github.com/steipete/CodexBar)를 Windows 10/11용으로 포팅한 오픈소스 포크입니다.<br>
+> macOS·Linux 버전은 [원본 CodexBar 저장소](https://github.com/steipete/CodexBar)를 이용해 주세요.<br>
 > Windows 버전 버그나 제안은 [gitjay3/AIBar Issues](https://github.com/gitjay3/AIBar/issues)에 등록해 주세요.
 
 ---
@@ -85,11 +85,12 @@
 
 | 배포 형태 | 파일 | 설명 |
 | --- | --- | --- |
-| **설치 파일 (권장)** | [`AIBar-*-windows-x64-setup.exe`](https://github.com/gitjay3/AIBar/releases/latest) | 사용자 영역 설치(`%LOCALAPPDATA%\Programs\AIBar`). 기존 버전 위에 실행하면 자동 종료 후 덮어쓰기 업그레이드되며 설정과 로그인이 유지됩니다. |
-| **포터블 ZIP** | [`AIBar-*-windows-x64.zip`](https://github.com/gitjay3/AIBar/releases/latest) | 압축 해제 후 `AIBar\AIBar.exe`를 바로 실행할 수 있습니다. |
+| **설치 파일 (권장)** | [`AIBar-*-windows-x64-setup.exe`](https://github.com/gitjay3/AIBar/releases/latest) | 사용자 영역 설치 (`%LOCALAPPDATA%\Programs\AIBar`).<br>기존 버전 위에 실행하면 자동 종료 후 덮어쓰기 업그레이드되며 설정과 로그인이 유지됩니다. |
+| **포터블 ZIP** | [`AIBar-*-windows-x64.zip`](https://github.com/gitjay3/AIBar/releases/latest) | 압축 해제 후 `AIBar\AIBar.exe` 바로 실행.<br>별도 설치가 필요 없습니다. |
 
 > [!TIP]
-> 현재 코드 서명이 없는 오픈소스 빌드입니다. 처음 실행 시 Windows SmartScreen 경고가 뜨면 **추가 정보** -> **실행**을 눌러 주세요.
+> 현재 코드 서명이 없는 오픈소스 빌드입니다.<br>
+> 처음 실행 시 Windows SmartScreen 경고가 뜨면 **추가 정보** -> **실행**을 눌러 주세요.
 
 <details id="릴리스-검증">
 <summary><strong>공식 릴리스 검증 (GitHub Artifact Attestations)</strong></summary>

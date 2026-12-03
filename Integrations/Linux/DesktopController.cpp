@@ -199,12 +199,17 @@ bool DesktopController::validate(QVariantMap &values) {
 }
 
 void DesktopController::loadSettings(const QString &cliOverride) {
+#ifdef Q_OS_WIN
+    const QString defaultTrayStyle = QStringLiteral("icon");
+#else
+    const QString defaultTrayStyle = QStringLiteral("meters");
+#endif
     m_settings = {{"executable", QString::fromLatin1(kDefaultCli)}, {"provider", "codex"}, {"source", "auto"},
         {"refreshSeconds", 300}, {"accountIndex", 0}, {"notifyThreshold", 10}, {"allAccounts", false},
         {"showIdentity", false}, {"showCosts", true}, {"showStatus", true}, {"notifications", false}, {"showTray", true}, {"compactQuickView", false}, {"refreshOnOpen", false}, {"providerOrder", QStringList{}},
         {"quotaDisplay", "remaining"}, {"resetDisplay", "countdown"}, {"showPace", false},
         {"showBarDetail", false}, {"showScopedCaps", false}, {"barProviders", 2},
-        {"warningColors", true}, {"trayStyle", "meters"}, {"taskbarProvider", QString()}, {"followOmarchyTheme", false}, {"language", "system"}};
+        {"warningColors", true}, {"trayStyle", defaultTrayStyle}, {"taskbarProvider", QString()}, {"followOmarchyTheme", false}, {"language", "system"}};
     m_configPath = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/codexbar/linux.json";
     QFile file(m_configPath);
     QVariantMap candidate = m_settings;

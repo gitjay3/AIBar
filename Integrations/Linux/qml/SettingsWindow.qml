@@ -793,6 +793,7 @@ ApplicationWindow {
                         SettingSwitch { key: "showPace" }
                     }
                     SettingRow {
+                        visible: !window.isWindows
                         title: qsTr("Tray icon")
                         description: qsTr("Usage meters or the %1 logo.").arg(window.appName)
                         ChoiceBox {

@@ -629,6 +629,11 @@ int main(int argc, char **argv) {
                 ? QCoreApplication::translate("Tray", "Usage unavailable") : controller.summary()) +
             " · " + (used ? QCoreApplication::translate("Tray", "used") : QCoreApplication::translate("Tray", "remaining")) +
             (controller.stale() ? " · " + QCoreApplication::translate("Tray", "out of date") : QString()));
+#ifdef Q_OS_WIN
+        // Windows shows live usage meters on the taskbar widget, so the tray icon always uses the app logo.
+        tray.setIcon(appIcon);
+        return;
+#else
         if (controller.settings().value("trayStyle") == "icon") { tray.setIcon(appIcon); return; }
         QVariantList windows;
         if (!controller.entries().isEmpty()) windows = controller.entries().first().toMap().value("windows").toList();
@@ -647,6 +652,7 @@ int main(int argc, char **argv) {
             painter.drawRoundedRect(QRectF(track.x(), track.y(), track.width() * value / 100, track.height()), 4, 4);
         }
         painter.end(); tray.setIcon(QIcon(pixmap));
+#endif
     };
     refreshTrayVisibility = updateTray;
     QObject::connect(&controller, &DesktopController::changed, &tray, updateTray);

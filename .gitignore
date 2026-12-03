@@ -3,6 +3,7 @@ xcuserdata/
 .swiftpm/xcode/xcshareddata/
 .codexbar/config.json
 *.env
+!version.env
 *.local
 
 # Build products
@@ -46,3 +47,43 @@ docs/.astro/
 # Swift Package Manager metadata (leave sources tracked)
 # Packages/
 # Package.resolved
+
+# Windows OS / IDE
+Thumbs.db
+ehthumbs.db
+[Dd]esktop.ini
+$RECYCLE.BIN/
+*.stackdump
+.vs/
+*.suo
+*.user
+*.userosscache
+
+# Windows MSVC / Inno Setup artifacts
+*.exe
+*.dll
+*.msi
+*.pdb
+*.ilk
+*.obj
+*.lib
+*.exp
+*.res
+Scripts/windows/Output/
+/*.resources/
+
+# Qt / qmake / QML generated files
+*.pro.user
+*.pro.user.*
+.qmake.stash
+.qmake.cache
+Integrations/Linux/Makefile*
+Integrations/Linux/debug/
+Integrations/Linux/release/
+Integrations/Linux/i18n/*.qm
+moc_*.h
+moc_*.cpp
+qrc_*.cpp
+ui_*.h
+*.qmlc
+*.jsc

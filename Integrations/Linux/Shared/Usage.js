@@ -492,7 +492,7 @@ function displayWindows(entry) {
 function compactWindowLabel(entry, win) {
     var label = String(win && win.label || "");
     if (!entry || entry.provider !== "antigravity") return label;
-    if (win.minutes > 0) return cadenceLabel(win.minutes);
+    if (win && win.minutes > 0) return cadenceLabel(win.minutes);
     // Per-model pools often omit their cadence; read it from the title.
     var rest = label.replace(/^(gemini|claude\s*\/\s*gpt|claude|gpt)\b[\s:·-]*/i, "").trim();
     if (/^week/i.test(rest)) return cadenceLabel(10080);

@@ -288,17 +288,26 @@ bool DesktopController::saveSettings(const QVariantMap &changes) {
     if (!validate(next)) { emit settingsChanged(); return false; }
     if (!writeSettingsFile(next)) { emit settingsChanged(); return false; }
     const bool cliChanged = next.value("executable") != m_settings.value("executable");
+    const bool costsChanged = next.value("showCosts") != m_settings.value("showCosts");
     bool queryChanged = false;
-    for (const auto &key : {"provider", "providerOrder", "source", "executable", "accountIndex", "allAccounts", "showIdentity", "showStatus", "showCosts"})
+    for (const auto &key : {"provider", "providerOrder", "source", "executable", "accountIndex", "allAccounts", "showIdentity", "showStatus"})
         queryChanged = queryChanged || next.value(key) != m_settings.value(key);
     m_settings = next; m_configError.clear();
     if (queryChanged) {
         ++m_generation;
+        m_usageDeadline.stop();
         m_usage.disconnect(this); stop(m_usage);
         m_usageBatch = false; m_pendingProviders.clear();
-        m_entries.clear(); m_spending.clear(); m_updated = 0; m_costUpdated = 0;
+        m_entries.clear(); m_error.clear(); m_updated = 0;
+    }
+    if (queryChanged || costsChanged) {
+        m_costDeadline.stop();
+        m_cost.disconnect(this); stop(m_cost);
+        m_spending.clear(); m_costError.clear(); m_costUpdated = 0;
     }
     if (cliChanged) {
+        m_catalogDeadline.stop();
+        m_credsDeadline.stop();
         m_catalog.disconnect(this); stop(m_catalog);
         m_creds.disconnect(this); stop(m_creds);
         m_providers.clear();
@@ -309,7 +318,9 @@ bool DesktopController::saveSettings(const QVariantMap &changes) {
     updateLabels();
     m_noticeState = m_engine.newObject();
     m_poll.start(m_settings.value("refreshSeconds").toInt() * 1000);
-    emit settingsChanged(); emit changed(); if (queryChanged) refresh();
+    emit settingsChanged(); emit changed();
+    if (queryChanged) refresh();
+    if (costsChanged && m_settings.value("showCosts").toBool()) refreshCosts();
     return true;
 }
 
@@ -348,16 +359,18 @@ void DesktopController::refreshCosts() {
 }
 
 void DesktopController::probe(QProcess &process, const QStringList &command, bool cost) {
+    QTimer &deadline = cost ? m_costDeadline : m_usageDeadline;
+    deadline.stop();
+    deadline.disconnect();
+    deadline.setSingleShot(true);
     process.disconnect(this);
     auto output = std::make_shared<QByteArray>();
     auto complete = std::make_shared<bool>(false);
     const int generation = m_generation;
-    auto *deadline = new QTimer(&process);
-    deadline->setSingleShot(true);
-    connect(deadline, &QTimer::timeout, &process, [&process] { stop(process); });
-    auto finish = [this, &process, output, complete, generation, cost, deadline](bool failed, bool failedToStart = false) {
+    connect(&deadline, &QTimer::timeout, &process, [&process] { stop(process); });
+    auto finish = [this, &process, &deadline, output, complete, generation, cost](bool failed, bool failedToStart = false) {
         if (*complete) return;
-        *complete = true; deadline->stop(); deadline->deleteLater();
+        *complete = true; deadline.stop();
         if (generation != m_generation) {
             if (!cost) { m_usageBatch = false; m_pendingProviders.clear(); }
             QTimer::singleShot(0, this, cost ? &DesktopController::refreshCosts : &DesktopController::refresh);
@@ -457,7 +470,7 @@ void DesktopController::probe(QProcess &process, const QStringList &command, boo
     process.setChildProcessModifier([] { ::setsid(); });
 #endif
     process.start(command.first(), command.mid(1));
-    deadline->start(60000);
+    if (!*complete) deadline.start(60000);
     emit changed();
 }
 
@@ -565,12 +578,15 @@ bool DesktopController::listen(const QString &socketPath) {
         while (auto *socket = m_server.nextPendingConnection()) {
             socket->setReadBufferSize(65537);
             auto input = std::make_shared<QByteArray>();
+            auto handled = std::make_shared<bool>(false);
             connect(socket, &QLocalSocket::disconnected, socket, &QObject::deleteLater);
             QTimer::singleShot(3000, socket, [socket] { socket->disconnectFromServer(); });
-            connect(socket, &QLocalSocket::readyRead, this, [this, socket, input] {
+            connect(socket, &QLocalSocket::readyRead, this, [this, socket, input, handled] {
+                if (*handled) return;
                 input->append(socket->readAll());
-                if (input->size() > 65536) { socket->disconnectFromServer(); return; }
+                if (input->size() > 65536) { *handled = true; socket->disconnectFromServer(); return; }
                 if (!input->contains('\n')) return;
+                *handled = true;
                 const auto request = QJsonDocument::fromJson(input->left(input->indexOf('\n'))).object();
                 const auto command = request.value("command").toString();
                 QJsonObject response{{"ok", true}};
@@ -620,18 +636,28 @@ void DesktopController::loadProviders() {
             {"setupHint", QString()}
         });
     }
+    m_catalogDeadline.stop();
+    m_catalogDeadline.disconnect();
+    m_catalogDeadline.setSingleShot(true);
+    m_catalog.disconnect(this);
     auto output = std::make_shared<QByteArray>();
-    auto *deadline = new QTimer(&m_catalog);
-    deadline->setSingleShot(true);
-    connect(deadline, &QTimer::timeout, &m_catalog, [this] { stop(m_catalog); });
+    auto complete = std::make_shared<bool>(false);
+    connect(&m_catalogDeadline, &QTimer::timeout, &m_catalog, [this] { stop(m_catalog); });
     connect(&m_catalog, &QProcess::readyReadStandardOutput, this, [this, output] {
         output->append(m_catalog.readAllStandardOutput());
         if (output->size() > 1024 * 1024) stop(m_catalog);
     });
     connect(&m_catalog, &QProcess::readyReadStandardError, this, [this] { m_catalog.readAllStandardError(); });
-    connect(&m_catalog, &QProcess::finished, this, [this, output, deadline](int code, QProcess::ExitStatus status) {
-        deadline->stop();
-        deadline->deleteLater();
+    connect(&m_catalog, &QProcess::errorOccurred, this, [this, complete](QProcess::ProcessError error) {
+        if (error != QProcess::FailedToStart || *complete) return;
+        *complete = true;
+        m_catalogDeadline.stop();
+    });
+    connect(&m_catalog, &QProcess::finished, this, [this, output, complete](int code, QProcess::ExitStatus status) {
+        if (*complete) return;
+        *complete = true;
+        m_catalogDeadline.stop();
+        output->append(m_catalog.readAllStandardOutput());
         if (code || status != QProcess::NormalExit || output->size() > 1024 * 1024) return;
         const auto document = QJsonDocument::fromJson(*output);
         if (!document.isArray()) return;
@@ -675,7 +701,7 @@ void DesktopController::loadProviders() {
     m_catalog.setChildProcessModifier([] { ::setsid(); });
 #endif
     m_catalog.start(cliExecutable(), {"config", "providers", "--format", "json"});
-    deadline->start(10000);
+    if (!*complete) m_catalogDeadline.start(10000);
 }
 
 namespace {
@@ -706,6 +732,7 @@ bool writePrivateJson(const QString &path, const QJsonObject &object) {
     QDir().mkpath(QFileInfo(path).absolutePath());
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly)) return false;
+    file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
     const auto bytes = QJsonDocument(object).toJson(QJsonDocument::Indented);
     if (file.write(bytes) != bytes.size() || !file.commit()) return false;
     QFile::setPermissions(path, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
@@ -713,8 +740,10 @@ bool writePrivateJson(const QString &path, const QJsonObject &object) {
 }
 
 QString randomBase64Url(int byteCount) {
-    QByteArray bytes(byteCount, Qt::Uninitialized);
-    QRandomGenerator::system()->fillRange(reinterpret_cast<quint32 *>(bytes.data()), bytes.size() / 4);
+    const int wordCount = (byteCount + 3) / 4;
+    QByteArray bytes(wordCount * 4, Qt::Uninitialized);
+    QRandomGenerator::system()->fillRange(reinterpret_cast<quint32 *>(bytes.data()), wordCount);
+    bytes.truncate(byteCount);
     return QString::fromLatin1(bytes.toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals));
 }
 } // namespace
@@ -748,6 +777,9 @@ void DesktopController::mergeLocalSessions(QVariantMap &saved) const {
 }
 
 void DesktopController::loadSavedCredentials() {
+    m_credsDeadline.stop();
+    m_credsDeadline.disconnect();
+    m_credsDeadline.setSingleShot(true);
     m_creds.disconnect(this);
     stop(m_creds);
     QVariantMap initial;
@@ -757,17 +789,27 @@ void DesktopController::loadSavedCredentials() {
         emit accountStatusChanged();
     }
     auto output = std::make_shared<QByteArray>();
-    auto *deadline = new QTimer(&m_creds);
-    deadline->setSingleShot(true);
-    connect(deadline, &QTimer::timeout, &m_creds, [this] { stop(m_creds); });
+    auto complete = std::make_shared<bool>(false);
+    connect(&m_credsDeadline, &QTimer::timeout, &m_creds, [this] { stop(m_creds); });
     connect(&m_creds, &QProcess::readyReadStandardOutput, this, [this, output] {
         output->append(m_creds.readAllStandardOutput());
         if (output->size() > 1024 * 1024) stop(m_creds);
     });
     connect(&m_creds, &QProcess::readyReadStandardError, this, [this] { m_creds.readAllStandardError(); });
-    connect(&m_creds, &QProcess::finished, this, [this, output, deadline](int code, QProcess::ExitStatus status) {
-        deadline->stop();
-        deadline->deleteLater();
+    connect(&m_creds, &QProcess::errorOccurred, this, [this, complete](QProcess::ProcessError error) {
+        if (error != QProcess::FailedToStart || *complete) return;
+        *complete = true;
+        m_credsDeadline.stop();
+        QVariantMap saved;
+        mergeLocalSessions(saved);
+        m_savedCredentials = saved;
+        emit accountStatusChanged();
+    });
+    connect(&m_creds, &QProcess::finished, this, [this, output, complete](int code, QProcess::ExitStatus status) {
+        if (*complete) return;
+        *complete = true;
+        m_credsDeadline.stop();
+        output->append(m_creds.readAllStandardOutput());
         QVariantMap saved;
         if (code == 0 && status == QProcess::NormalExit && output->size() <= 1024 * 1024) {
             const auto document = QJsonDocument::fromJson(*output);
@@ -796,7 +838,7 @@ void DesktopController::loadSavedCredentials() {
 #endif
     // Redacted dump: never passes --show-secrets; only detects whether credentials exist.
     m_creds.start(cliExecutable(), {"config", "dump", "--format", "json"});
-    deadline->start(10000);
+    if (!*complete) m_credsDeadline.start(10000);
 }
 
 #ifdef Q_OS_WIN
@@ -1171,6 +1213,7 @@ bool DesktopController::startPkceOAuth(const QString &provider) {
                     if (auto sessionIt = m_pkceSessions.find(provider); sessionIt != m_pkceSessions.end() && sessionIt->server) {
                         sessionIt->server->close();
                         sessionIt->server->deleteLater();
+                        sessionIt->server = nullptr;
                     }
                     exchangePkceCode(provider, code, receivedState);
                 }
@@ -1302,6 +1345,7 @@ bool DesktopController::saveClaudeCredentials(const QJsonObject &tokens) {
 
 bool DesktopController::clearJsonCredentials(const QString &provider, const QString &path, const QStringList &keys) {
     if (!QFile::exists(path)) {
+        m_savedCredentials.remove(provider);
         setAccountStatus(provider, "logout", "signedOut");
         loadSavedCredentials();
         refresh();
@@ -1310,6 +1354,7 @@ bool DesktopController::clearJsonCredentials(const QString &provider, const QStr
     QJsonObject root = readJsonObject(path);
     for (const auto &key : keys) root.remove(key);
     const bool ok = root.isEmpty() ? QFile::remove(path) : writePrivateJson(path, root);
+    if (ok) m_savedCredentials.remove(provider);
     setAccountStatus(provider, "logout", ok ? "signedOut" : "signOutFailed");
     if (ok) {
         loadSavedCredentials();
@@ -1321,6 +1366,7 @@ bool DesktopController::clearJsonCredentials(const QString &provider, const QStr
 bool DesktopController::clearGeminiCredentials() {
     const QString path = geminiCredentialsPath();
     const bool ok = !QFile::exists(path) || QFile::remove(path);
+    if (ok) m_savedCredentials.remove("gemini");
     setAccountStatus("gemini", "logout", ok ? "signedOut" : "signOutFailed");
     if (ok) {
         loadSavedCredentials();

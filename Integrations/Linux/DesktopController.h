@@ -93,6 +93,7 @@ private:
     QJSEngine m_engine;
     QJSValue m_usageModel, m_noticeModel, m_noticeState;
     QProcess m_usage, m_cost, m_catalog, m_creds, m_copilotAuth;
+    QTimer m_usageDeadline, m_costDeadline, m_catalogDeadline, m_credsDeadline;
     QNetworkAccessManager m_network;
     struct PkceSession {
         QString verifier;

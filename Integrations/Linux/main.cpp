@@ -492,7 +492,7 @@ int main(int argc, char **argv) {
                 if (taskbarWidget->isVisible()) taskbarWidget->hide();
                 return;
             }
-            if ((taskbarState->second++ % 6) == 0) {
+            if ((taskbarState->second++ % 2) == 0) {
                 // Every ~3 s: the "Animation effects" switch can change while AIBar runs.
                 controller.refreshMotionPreference();
                 const bool dark = readTaskbarDark();
@@ -591,7 +591,7 @@ int main(int argc, char **argv) {
         QObject::connect(&controller, &DesktopController::settingsChanged, taskbarWidget, syncTaskbarWidget);
         QObject::connect(taskbarWidget, &QWindow::widthChanged, taskbarWidget, syncTaskbarWidget);
         QObject::connect(taskbarWidget, &QWindow::heightChanged, taskbarWidget, syncTaskbarWidget);
-        taskbarTimer->start(500);
+        taskbarTimer->start(1500);
         QTimer::singleShot(150, taskbarWidget, syncTaskbarWidget);
         // Clicking the taskbar (e.g. the hidden-icons chevron) raises Shell_TrayWnd above the widget. Waiting for
         // the 500 ms poll left it covered for a moment, so re-sync as soon as the foreground window changes,

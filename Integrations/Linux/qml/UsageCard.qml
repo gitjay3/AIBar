@@ -120,5 +120,5 @@ Frame {
             }
         }
     }
-    Timer { id: clock; property double now: Date.now(); interval: 30000; running: root.visible; repeat: true; onTriggered: now = Date.now() }
+    Timer { id: clock; property double now: Date.now(); interval: 30000; running: root.visible; repeat: true; triggeredOnStart: true; onTriggered: now = Date.now() }
 }

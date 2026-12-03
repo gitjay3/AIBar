@@ -249,12 +249,21 @@ TestCase {
         compare(buttonByText(claude, "Sign out…"), null);
         compare(buttonByText(openrouter, "Sign out…"), null);
 
-        // Once a local session or active connection exists, Sign out becomes visible for that provider only.
+        // Once a local session or active connection exists, Sign out becomes visible and Sign in switches to Switch account.
         desktop.savedCredentials = {codex: {hasSession: true}};
         verify(buttonByText(codex, "Sign out…"));
+        verify(buttonByText(codex, "Switch account…"));
+        compare(buttonByText(codex, "Sign in with ChatGPT…"), null);
         compare(buttonByText(claude, "Sign out…"), null);
 
-        desktop.entries = [{provider: "claude", failed: false, plan: "Pro", accountLabel: "", source: "oauth", windows: []}];
+        // When a signed-in provider reports an error, the primary button prompts to sign in again.
+        desktop.entries = [
+            {provider: "codex", failed: true, error: "Session expired", windows: []},
+            {provider: "claude", failed: false, plan: "Pro", accountLabel: "", source: "oauth", windows: []}
+        ];
+        verify(buttonByText(codex, "Sign in again…"));
+        verify(buttonByText(codex, "Sign out…"));
+        verify(buttonByText(claude, "Switch account…"));
         verify(buttonByText(claude, "Sign out…"));
         compare(buttonByText(openrouter, "Sign out…"), null);
     }
@@ -273,7 +282,7 @@ TestCase {
         compare(copilot.conn.state, "ok");
         verify(copilot.conn.text.indexOf("Connected") >= 0);
 
-        var ghBtn = buttonByText(copilot, "Sign in with GitHub…");
+        var ghBtn = buttonByText(copilot, "Switch account…");
         verify(ghBtn);
         ghBtn.clicked();
         var copyBtn = buttonByText(copilot, "Copy code");

@@ -995,6 +995,14 @@
         <source>The taskbar widget is always shown; scroll on it to switch providers. The tray icon returns automatically when the taskbar is vertical or auto-hides.</source>
         <translation>작업표시줄 위젯은 항상 표시되며, 위젯 위에서 휠로 AI를 전환합니다. 작업표시줄이 세로이거나 자동 숨김이면 트레이 아이콘이 자동으로 다시 표시됩니다.</translation>
     </message>
+    <message>
+        <source>Switch account…</source>
+        <translation>계정 전환…</translation>
+    </message>
+    <message>
+        <source>Sign in again…</source>
+        <translation>다시 로그인…</translation>
+    </message>
 </context>
 <context>
     <name>Tray</name>

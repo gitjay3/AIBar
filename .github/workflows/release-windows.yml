@@ -76,12 +76,13 @@ jobs:
           if [[ -z "$tag" ]]; then
             [[ "$dry_run" == true ]] || { echo 'A release needs a windows-v tag; leave dry_run on to build a branch.' >&2; exit 1; }
             version="$marketing.0" title="AIBar $marketing for Windows (build only)"
+          elif [[ "$tag" == "windows-v$marketing" ]]; then
+            version="$marketing" title="AIBar $marketing for Windows"
           else
             [[ "$tag" =~ ^windows-v(.+)\.([1-9][0-9]{0,3})$ && "${BASH_REMATCH[1]}" == "$marketing" ]] || {
-              echo "Tag $tag must be windows-v$marketing.<N> (MARKETING_VERSION at that commit is $marketing)" >&2; exit 1; }
+              echo "Tag $tag must be windows-v$marketing or windows-v$marketing.<N> (MARKETING_VERSION at that commit is $marketing)" >&2; exit 1; }
             revision=${BASH_REMATCH[2]}
-            version="$marketing.$revision" title="AIBar $marketing for Windows"
-            if (( revision > 1 )); then title="$title ($revision)"; fi
+            version="$marketing.$revision" title="AIBar $marketing.$revision for Windows"
           fi
           printf 'tag=%s\nversion=%s\ntitle=%s\ndry_run=%s\n' "$tag" "$version" "$title" "$dry_run" >> "$GITHUB_OUTPUT"
           echo "VERSION=$version" >> "$GITHUB_ENV"

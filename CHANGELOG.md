@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.1 — 2026-12-03 (AIBar for Windows)
+
+- Windows: unify app, system tray, toast notification, and installer icons with the AIBar app logo (`docs/icon.png`), and remove the redundant tray icon style picker.
+- CI & Docs: remove unused upstream workflows, fix 3-part version parsing in release notes, update Windows/Qt `.gitignore` rules, and refresh English/Korean READMEs.
+
 ## 1.0.0 — 2026-12-03 (AIBar for Windows)
 
 - Windows: build the CLI natively (`aibar-cli.exe`, using `WindowsCrypto` / `bcrypt.dll`) and ship the Qt 6 desktop app (`AIBar.exe`) with a per-user Inno Setup installer and portable ZIP.

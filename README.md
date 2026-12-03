@@ -115,6 +115,8 @@ gh release verify-asset windows-v1.0.0 AIBar-1.0.0-windows-x64-setup.exe -R gitj
 | <picture><source media="(prefers-color-scheme: dark)" srcset="https://unpkg.com/@lobehub/icons-static-png@latest/dark/githubcopilot.png"><img src="https://unpkg.com/@lobehub/icons-static-png@latest/light/githubcopilot.png" width="20" height="20" align="absmiddle" alt="GitHub Copilot" /></picture>&nbsp; **GitHub Copilot** | GitHub device-code sign-in |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="https://unpkg.com/@lobehub/icons-static-png@latest/dark/openrouter.png"><img src="https://unpkg.com/@lobehub/icons-static-png@latest/light/openrouter.png" width="20" height="20" align="absmiddle" alt="OpenRouter" /></picture>&nbsp; **OpenRouter** | Browser sign-in |
 | <img src="https://unpkg.com/@lobehub/icons-static-png@latest/dark/antigravity-color.png" width="20" height="20" align="absmiddle" alt="Antigravity" />&nbsp; **Antigravity** | `agy` CLI (install & sign in from Settings) |
+| <img src="docs/logos/jetbrains-ai.svg" width="20" height="20" align="absmiddle" alt="JetBrains AI" />&nbsp; **JetBrains AI** | Local JetBrains IDE quota cache |
+| <img src="docs/logos/coderabbit.svg" width="20" height="20" align="absmiddle" alt="CodeRabbit" />&nbsp; **CodeRabbit** | Local CodeRabbit CLI session |
 | <img src="https://unpkg.com/@lobehub/icons-static-png@latest/dark/gemini-color.png" width="20" height="20" align="absmiddle" alt="Gemini" />&nbsp; **Gemini** | `gemini` CLI (for organization accounts; personal accounts should use Antigravity) |
 | **More providers** | Click **Show more providers** in **Settings -> Providers** |
 

@@ -115,6 +115,8 @@ gh release verify-asset windows-v1.0.0 AIBar-1.0.0-windows-x64-setup.exe -R gitj
 | <picture><source media="(prefers-color-scheme: dark)" srcset="https://unpkg.com/@lobehub/icons-static-png@latest/dark/githubcopilot.png"><img src="https://unpkg.com/@lobehub/icons-static-png@latest/light/githubcopilot.png" width="20" height="20" align="absmiddle" alt="GitHub Copilot" /></picture>&nbsp; **GitHub Copilot** | GitHub 디바이스 코드 로그인 |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="https://unpkg.com/@lobehub/icons-static-png@latest/dark/openrouter.png"><img src="https://unpkg.com/@lobehub/icons-static-png@latest/light/openrouter.png" width="20" height="20" align="absmiddle" alt="OpenRouter" /></picture>&nbsp; **OpenRouter** | 브라우저 로그인 |
 | <img src="https://unpkg.com/@lobehub/icons-static-png@latest/dark/antigravity-color.png" width="20" height="20" align="absmiddle" alt="Antigravity" />&nbsp; **Antigravity** | `agy` CLI (설정에서 설치 및 로그인) |
+| <img src="docs/logos/jetbrains-ai.svg" width="20" height="20" align="absmiddle" alt="JetBrains AI" />&nbsp; **JetBrains AI** | 로컬 JetBrains IDE 사용량 캐시 |
+| <img src="docs/logos/coderabbit.svg" width="20" height="20" align="absmiddle" alt="CodeRabbit" />&nbsp; **CodeRabbit** | 로컬 CodeRabbit CLI 세션 |
 | <img src="https://unpkg.com/@lobehub/icons-static-png@latest/dark/gemini-color.png" width="20" height="20" align="absmiddle" alt="Gemini" />&nbsp; **Gemini** | `gemini` CLI (조직 계정용 · 개인 계정은 Antigravity 권장) |
 | **기타 공급자** | **설정 -> 공급자**의 **공급자 더 보기**에서 추가 |
 

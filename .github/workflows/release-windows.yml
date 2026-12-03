@@ -292,7 +292,11 @@ jobs:
           fi
           setup="AIBar-$VERSION-windows-x64-setup.exe"
           zip="AIBar-$VERSION-windows-x64.zip"
-          marketing="${VERSION%.*}"
+          if [[ "$VERSION" =~ ^([0-9]+\.[0-9]+\.[0-9]+)\.[0-9]+$ ]]; then
+            marketing="${BASH_REMATCH[1]}"
+          else
+            marketing="$VERSION"
+          fi
           cat > notes.md <<EOF
           Windows x64 release based on [CodexBar](https://github.com/steipete/CodexBar) \`$marketing\`.
 

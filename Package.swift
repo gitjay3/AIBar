@@ -47,15 +47,15 @@ let package = Package(
     dependencies: {
         var dependencies: [Package.Dependency] = [
             .package(url: "https://github.com/steipete/Commander", from: "0.3.1"),
-            .package(url: "https://github.com/apple/swift-crypto.git", from: "5.1.2"),
             .package(url: "https://github.com/apple/swift-log", from: "1.17.2"),
             sweetCookieKitDependency,
         ]
 
-        // App-only dependencies. Windows cannot extract Sparkle's symlinked xcframework,
-        // and none of these are used by the cross-platform CLI targets.
+        // Non-Windows dependencies: macOS app-only frameworks plus swift-crypto (Windows uses OS bcrypt.dll
+        // via Sources/WindowsCrypto instead of compiling 600+ CCryptoBoringSSL C/C++ files for SHA-256).
         #if !os(Windows)
         dependencies.append(contentsOf: [
+            .package(url: "https://github.com/apple/swift-crypto.git", from: "5.1.2"),
             .package(url: "https://github.com/sparkle-project/Sparkle", from: "2.10.1"),
             .package(url: "https://github.com/sindresorhus/KeyboardShortcuts", from: "3.1.0"),
             .package(url: "https://github.com/zats/Vortex", revision: "ef5392088d4aeb255c4eee83157dbdafcd31bf07"),
@@ -90,14 +90,21 @@ let package = Package(
                 path: "Sources/CWinSQLite3"),
             .target(
                 name: "CodexBarCore",
-                dependencies: [
-                    "CQuickJS",
-                    .target(name: "CSQLite3", condition: .when(platforms: [.linux])),
-                    .target(name: "CWinSQLite3", condition: .when(platforms: [.windows])),
-                    .product(name: "Crypto", package: "swift-crypto"),
-                    .product(name: "Logging", package: "swift-log"),
-                    .product(name: "SweetCookieKit", package: "SweetCookieKit"),
-                ],
+                dependencies: {
+                    var deps: [Target.Dependency] = [
+                        "CQuickJS",
+                        .target(name: "CSQLite3", condition: .when(platforms: [.linux])),
+                        .target(name: "CWinSQLite3", condition: .when(platforms: [.windows])),
+                        .product(name: "Logging", package: "swift-log"),
+                        .product(name: "SweetCookieKit", package: "SweetCookieKit"),
+                    ]
+                    #if os(Windows)
+                    deps.append("Crypto")
+                    #else
+                    deps.append(.product(name: "Crypto", package: "swift-crypto"))
+                    #endif
+                    return deps
+                }(),
                 resources: [
                     .process("Resources"),
                 ],
@@ -109,11 +116,18 @@ let package = Package(
                 ]),
             .executableTarget(
                 name: "CodexBarCLI",
-                dependencies: [
-                    "CodexBarCore",
-                    .product(name: "Commander", package: "Commander"),
-                    .product(name: "Crypto", package: "swift-crypto"),
-                ],
+                dependencies: {
+                    var deps: [Target.Dependency] = [
+                        "CodexBarCore",
+                        .product(name: "Commander", package: "Commander"),
+                    ]
+                    #if os(Windows)
+                    deps.append("Crypto")
+                    #else
+                    deps.append(.product(name: "Crypto", package: "swift-crypto"))
+                    #endif
+                    return deps
+                }(),
                 path: "Sources/CodexBarCLI",
                 swiftSettings: [
                     .enableUpcomingFeature("StrictConcurrency"),
@@ -197,6 +211,19 @@ let package = Package(
                 ],
                 linkerSettings: sqlite3LinkerSettings),
         ]
+
+        #if os(Windows)
+        targets.append(
+            .target(
+                name: "Crypto",
+                path: "Sources/WindowsCrypto",
+                swiftSettings: [
+                    .enableUpcomingFeature("StrictConcurrency"),
+                ],
+                linkerSettings: [
+                    .linkedLibrary("bcrypt"),
+                ]))
+        #endif
 
         #if os(macOS)
         targets.append(contentsOf: [

@@ -17,7 +17,8 @@ param(
     [switch] $Archive,
     [switch] $Installer,
     [switch] $SkipBuild,
-    [switch] $SkipCli
+    [switch] $SkipCli,
+    [string] $CliDir
 )
 $ErrorActionPreference = "Stop"
 $root = Resolve-Path (Join-Path $PSScriptRoot "..\..")
@@ -50,7 +51,7 @@ if ($SkipBuild) {
         & (Join-Path $PSScriptRoot "build.ps1") -Configuration release
         if ($LASTEXITCODE) { exit $LASTEXITCODE }
     }
-    $cliBin = (swift build -c release --show-bin-path).Trim()
+    $cliBin = if ($CliDir) { $CliDir } else { (swift build -c release --show-bin-path).Trim() }
     if (-not (Test-Path (Join-Path $cliBin "CodexBarCLI.exe") -PathType Leaf)) {
         throw "CodexBarCLI.exe not found in $cliBin; run without -SkipCli first."
     }

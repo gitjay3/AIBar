@@ -5,7 +5,7 @@ CONFIG += c++17
 !win32: CONFIG += console
 CONFIG -= app_bundle
 TARGET = codexbar-linux
-# Windows desktop app is branded as AIBar (and avoids colliding with the bundled codexbar.exe CLI).
+# Windows desktop app is branded as AIBar (alongside the bundled aibar-cli.exe CLI).
 win32: TARGET = AIBar
 win32: RC_ICONS = icon.ico
 win32: LIBS += -ldwmapi

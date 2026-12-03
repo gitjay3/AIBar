@@ -112,7 +112,7 @@ TestCase {
         const pin = textItem(view.contentItem, "Pin compact");
         verify(pin);
         mouseClick(pin);
-        tryCompare(view, "height", 40);
+        tryCompare(view, "height", 54);
         verify(view.flags & Qt.WindowStaysOnTopHint);
         verify(shown("Session") && shown("60% left"));
         desktop.settings = Object.assign({}, desktop.settings, {quotaDisplay: "used"});
@@ -128,7 +128,7 @@ TestCase {
         tryCompare(view, "width", 390);
         tryCompare(view, "height", 340);
         view.setPinned(true);
-        tryCompare(view, "height", 40);
+        tryCompare(view, "height", 54);
         view.setPinned(false);
         tryCompare(view, "height", 340);
         view.trayWorkArea = Qt.size(380, 320);
@@ -136,41 +136,12 @@ TestCase {
         tryCompare(view, "height", 320);
     }
 
-    function test_capsuleRefreshStatus() {
-        desktop.settings = Object.assign({}, desktop.settings, {refreshSeconds: 300});
+    function test_capsuleResetCountdown() {
         view.setPinned(true);
-        verify(shown("✓"));
-        compare(view.refreshCadence, "Every 5 min");
         view.capsuleNow = Date.parse("2029-12-29T20:00:00Z");
         verify(shown("Resets in 2d 4h"));
         view.capsuleNow = Date.parse("2030-01-01T00:00:00Z");
         verify(shown("Reset due"));
-        desktop.busy = true;
-        verify(shown("↻"));
-        desktop.busy = false;
-        desktop.stale = true;
-        verify(shown("◷"));
-        desktop.error = "Synthetic refresh failure";
-        verify(shown("!"));
-        desktop.error = "";
-        desktop.stale = false;
-        desktop.settings = Object.assign({}, desktop.settings, {refreshSeconds: 90});
-        compare(view.refreshCadence, "Every 90 s");
-    }
-    function test_capsuleProviderWithoutQuotaWindows() {
-        const previousEntries = desktop.entries;
-        try {
-            desktop.entries = Usage.rows(JSON.stringify({provider: "vertexai", usage: {}}), false);
-            view.setPinned(true);
-            compare(view.capsuleStatus, "No usage");
-            verify(shown("…"));
-
-            desktop.entries = Usage.rows(JSON.stringify({provider: "vertexai", error: "Synthetic failure"}), false);
-            compare(view.capsuleStatus, "Refresh failed");
-            verify(shown("!"));
-        } finally {
-            desktop.entries = previousEntries;
-        }
     }
 
     function test_collapsibleExtraDetails() {
@@ -179,9 +150,11 @@ TestCase {
             desktop.entries = Usage.rows(JSON.stringify([
                 {
                     provider: "codex",
-                    usage: {primary: {usedPercent: 20}},
+                    usage: {
+                        primary: {usedPercent: 20},
+                        providerCost: {used: 4.2, limit: 20, currencyCode: "USD"},
+                    },
                     credits: {remaining: 15.5},
-                    extraUsage: {used: 4.2, limit: 20, currency: "USD"},
                 },
                 {
                     provider: "claude",
@@ -204,6 +177,69 @@ TestCase {
             compare(view.extraDetailsExpanded, false);
             verify(!toggle.visible);
         } finally {
+            desktop.entries = previousEntries;
+            view.selectedIndex = 0;
+        }
+    }
+
+    function test_antigravityGroupsByFamilyAndHidesPastResetAtFullQuota() {
+        const now = Date.parse("2026-12-03T12:00:00Z");
+        compare(Usage.resetText("2026-12-03T11:00:00Z", now, "countdown", 100), "");
+        compare(Usage.resetText("2026-12-03T11:00:00Z", now, "countdown", 80), "Reset due · refresh to update");
+
+        const [entry] = Usage.rows(JSON.stringify([{
+            provider: "antigravity",
+            usage: {
+                primary: {usedPercent: 35, windowMinutes: 10080, resetsAt: "2026-12-08T12:00:00Z"},
+                secondary: {usedPercent: 0, windowMinutes: 300, resetsAt: "2026-12-03T11:00:00Z"},
+                extraRateWindows: [
+                    {id: "antigravity-quota-summary-gemini-weekly", title: "Gemini weekly", usageKnown: true,
+                        window: {usedPercent: 35, windowMinutes: 10080, resetsAt: "2026-12-08T12:00:00Z"}},
+                    {id: "antigravity-quota-summary-3p-5h", title: "Claude/GPT 5-hour", usageKnown: true,
+                        window: {usedPercent: 0, windowMinutes: 300, resetsAt: "2026-12-03T11:00:00Z"}},
+                    {id: "antigravity-quota-summary-gemini-5h", title: "Gemini 5-hour", usageKnown: true,
+                        window: {usedPercent: 10, windowMinutes: 300, resetsAt: "2026-12-03T17:00:00Z"}},
+                    {id: "antigravity-quota-summary-3p-weekly", title: "Claude/GPT weekly", usageKnown: true,
+                        window: {usedPercent: 0, windowMinutes: 10080, resetsAt: "2026-12-03T11:00:00Z"}}
+                ]
+            }
+        }]), false);
+        const ordered = Usage.displayWindows(entry).map(w => w.label);
+        compare(ordered, ["Gemini 5-hour", "Gemini weekly", "Claude/GPT 5-hour", "Claude/GPT weekly"]);
+    }
+
+    function test_capsuleCycleAndShowAllToggle() {
+        const previousEntries = desktop.entries;
+        try {
+            desktop.entries = Usage.rows(JSON.stringify([
+                {provider: "codex", usage: {primary: {usedPercent: 10}}},
+                {provider: "claude", usage: {primary: {usedPercent: 40}}},
+            ]), false);
+            view.selectedIndex = 0;
+            view.capsuleShowAll = false;
+            view.setPinned(true);
+            tryCompare(view, "height", 54);
+
+            const nextBtn = findChild(view.contentItem, "capsuleNextButton");
+            const showAllBtn = findChild(view.contentItem, "capsuleShowAllToggle");
+            verify(nextBtn !== null && nextBtn.visible);
+            verify(showAllBtn !== null && showAllBtn.visible);
+
+            nextBtn.clicked();
+            compare(view.selectedIndex, 1);
+
+            showAllBtn.clicked();
+            compare(view.capsuleShowAll, true);
+            tryCompare(view, "height", 108);
+
+            const showOneBtn = findChild(view.contentItem, "capsuleShowOneToggle");
+            verify(showOneBtn !== null && showOneBtn.visible);
+            showOneBtn.clicked();
+            compare(view.capsuleShowAll, false);
+            tryCompare(view, "height", 54);
+        } finally {
+            view.capsuleShowAll = false;
+            view.setPinned(false);
             desktop.entries = previousEntries;
             view.selectedIndex = 0;
         }

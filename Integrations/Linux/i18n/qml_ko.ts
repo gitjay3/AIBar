@@ -241,46 +241,10 @@
         <translation>지출 상세</translation>
     </message>
     <message>
-        <location filename="../qml/QuickView.qml" line="17" />
-        <source>Refreshing…</source>
-        <translation>새로 고치는 중…</translation>
-    </message>
-    <message>
-        <location filename="../qml/QuickView.qml" line="18" />
-        <source>Refresh failed</source>
-        <translation>새로 고침 실패</translation>
-    </message>
-    <message>
         <location filename="../qml/QuickView.qml" line="19" />
         <location filename="../qml/QuickView.qml" line="38" />
         <source>Stale</source>
         <translation>오래됨</translation>
-    </message>
-    <message>
-        <location filename="../qml/QuickView.qml" line="19" />
-        <source>No usage</source>
-        <translation>사용량 없음</translation>
-    </message>
-    <message>
-        <location filename="../qml/QuickView.qml" line="20" />
-        <location filename="../qml/QuickView.qml" line="23" />
-        <source>Up to date</source>
-        <translation>최신 상태</translation>
-    </message>
-    <message>
-        <location filename="../qml/QuickView.qml" line="20" />
-        <source>Waiting…</source>
-        <translation>기다리는 중…</translation>
-    </message>
-    <message>
-        <location filename="../qml/QuickView.qml" line="29" />
-        <source>Every %1 min</source>
-        <translation>%1분마다</translation>
-    </message>
-    <message>
-        <location filename="../qml/QuickView.qml" line="29" />
-        <source>Every %1 s</source>
-        <translation>%1초마다</translation>
     </message>
     <message>
         <location filename="../qml/QuickView.qml" line="33" />
@@ -310,9 +274,29 @@
         <translation>드래그해서 이동</translation>
     </message>
     <message>
+        <source>Previous provider</source>
+        <translation>이전 공급자</translation>
+    </message>
+    <message>
+        <source>Next provider</source>
+        <translation>다음 공급자</translation>
+    </message>
+    <message>
+        <source>Show all providers</source>
+        <translation>모든 공급자 보기</translation>
+    </message>
+    <message>
+        <source>Show one provider</source>
+        <translation>하나만 보기</translation>
+    </message>
+    <message>
         <location filename="../qml/QuickView.qml" line="143" />
         <source>Expand Quick View.</source>
         <translation>빠른 보기 펼치기.</translation>
+    </message>
+    <message>
+        <source>Expand Quick View</source>
+        <translation>크게 보기</translation>
     </message>
     <message>
         <location filename="../qml/QuickView.qml" line="187" />

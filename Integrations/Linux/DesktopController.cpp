@@ -591,6 +591,7 @@ void DesktopController::loadProviders() {
     connect(&m_catalog, &QProcess::readyReadStandardError, this, [this] { m_catalog.readAllStandardError(); });
     connect(&m_catalog, &QProcess::finished, this, [this, output, deadline](int code, QProcess::ExitStatus status) {
         deadline->stop();
+        deadline->deleteLater();
         if (code || status != QProcess::NormalExit || output->size() > 1024 * 1024) return;
         const auto document = QJsonDocument::fromJson(*output);
         if (!document.isArray()) return;
@@ -726,6 +727,7 @@ void DesktopController::loadSavedCredentials() {
     connect(&m_creds, &QProcess::readyReadStandardError, this, [this] { m_creds.readAllStandardError(); });
     connect(&m_creds, &QProcess::finished, this, [this, output, deadline](int code, QProcess::ExitStatus status) {
         deadline->stop();
+        deadline->deleteLater();
         QVariantMap saved;
         if (code == 0 && status == QProcess::NormalExit && output->size() <= 1024 * 1024) {
             const auto document = QJsonDocument::fromJson(*output);
@@ -830,7 +832,7 @@ void DesktopController::openExternalUrl(const QString &url) {
     if (allowed) QDesktopServices::openUrl(parsed);
 }
 
-QString antigravityCliExecutablePath() {
+static QString antigravityCliExecutablePath() {
     const QString onPath = QStandardPaths::findExecutable("agy");
     if (!onPath.isEmpty()) return QDir::toNativeSeparators(onPath);
 #ifdef Q_OS_WIN
@@ -989,6 +991,7 @@ bool DesktopController::startCopilotOAuth() {
     connect(&m_copilotAuth, &QProcess::readyReadStandardError, this, [this] { m_copilotAuth.readAllStandardError(); });
     connect(&m_copilotAuth, &QProcess::finished, this, [this, buffer, settled, deadline, handleLine](int code, QProcess::ExitStatus status) {
         deadline->stop();
+        deadline->deleteLater();
         if (!buffer->isEmpty()) {
             handleLine(*buffer);
             buffer->clear();
@@ -1007,6 +1010,7 @@ bool DesktopController::startCopilotOAuth() {
         if (error != QProcess::FailedToStart || *settled) return;
         *settled = true;
         deadline->stop();
+        deadline->deleteLater();
         setAccountStatus("copilot", "login", "oauthFailed");
     });
 #ifndef Q_OS_WIN
@@ -1111,9 +1115,9 @@ bool DesktopController::startPkceOAuth(const QString &provider) {
                 const bool validCallback = isGet && target.path() == callbackPath && !code.isEmpty() && hasActive && stateMatches;
                 const QByteArray body = validCallback
                     ? QByteArray("<!doctype html><html><body style=\"font-family:system-ui,sans-serif;padding:32px\">"
-                                 "<h2>Signed in</h2><p>You can close this tab and return to AIBar.</p></body></html>")
+                                 "<h2>Signed in</h2><p>You can close this tab and return to ") + kAppBrand + ".</p></body></html>"
                     : QByteArray("<!doctype html><html><body style=\"font-family:system-ui,sans-serif;padding:32px\">"
-                                 "<h2>Sign-in incomplete</h2><p>Return to AIBar and try again.</p></body></html>");
+                                 "<h2>Sign-in incomplete</h2><p>Return to ") + kAppBrand + " and try again.</p></body></html>";
                 const QByteArray response =
                     QByteArray(validCallback ? "HTTP/1.1 200 OK\r\n" : "HTTP/1.1 400 Bad Request\r\n") +
                     "Content-Type: text/html; charset=utf-8\r\n"

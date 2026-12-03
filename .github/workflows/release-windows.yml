@@ -52,8 +52,6 @@ jobs:
       version: ${{ steps.resolve.outputs.version }}
       title: ${{ steps.resolve.outputs.title }}
       dry_run: ${{ steps.resolve.outputs.dry_run }}
-      # The run that compiled and tested the package; the attestation names this run instead when it reused one.
-      built_by: ${{ steps.reuse.outputs.run_id || github.run_id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -115,6 +113,25 @@ jobs:
           done
           rm -rf "$dist"
           echo "No successful run built $sha yet; building it here."
+      - name: Exclude build paths from Windows Defender
+        if: steps.reuse.outputs.run_id == ''
+        shell: powershell
+        run: |
+          try {
+            Add-MpPreference -ExclusionPath $env:GITHUB_WORKSPACE, $env:RUNNER_TEMP, "$env:LOCALAPPDATA\SwiftPM"
+            Add-MpPreference -ExclusionProcess "swift-frontend.exe", "clang.exe", "lld-link.exe", "cl.exe", "nmake.exe"
+          } catch {
+            Write-Host "Defender exclusion skipped: $_"
+          }
+      - name: Cache compiled Swift CLI
+        id: cli-cache
+        if: steps.reuse.outputs.run_id == ''
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .build/out/Products/Release-windows-x86_64/CodexBarCLI.exe
+            .build/out/Products/Release-windows-x86_64/*.bundle
+          key: windows-cli-${{ env.SWIFT_VERSION }}-${{ hashFiles('Package.swift', 'Package.resolved', 'Sources/**', 'Scripts/windows/build.ps1', 'Scripts/windows/codexbar.manifest') }}
       - name: Install Swift ${{ env.SWIFT_VERSION }}
         if: steps.reuse.outputs.run_id == ''
         uses: compnerd/gha-setup-swift@9ff1ee4c44888c5817fc14d1b257ac8cabb4935f # v0.5.1
@@ -165,7 +182,12 @@ jobs:
         if: steps.reuse.outputs.run_id == ''
         shell: powershell
         run: |
-          & Scripts\windows\package-desktop.ps1 -QtDir $env:QT_ROOT_DIR -Version $env:VERSION
+          if ("${{ steps.cli-cache.outputs.cache-hit }}" -eq "true") {
+            Write-Host "Using cached CodexBarCLI.exe; rebuilding Qt desktop app only."
+            & Scripts\windows\package-desktop.ps1 -QtDir $env:QT_ROOT_DIR -Version $env:VERSION -SkipCli -CliDir ".build\out\Products\Release-windows-x86_64"
+          } else {
+            & Scripts\windows\package-desktop.ps1 -QtDir $env:QT_ROOT_DIR -Version $env:VERSION
+          }
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Check package
         shell: powershell
@@ -249,7 +271,6 @@ jobs:
       TAG: ${{ needs.build.outputs.tag }}
       VERSION: ${{ needs.build.outputs.version }}
       TITLE: ${{ needs.build.outputs.title }}
-      BUILT_BY: ${{ needs.build.outputs.built_by }}
     steps:
       # download-artifact verifies the artifact digest recorded by upload-artifact.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -279,7 +300,7 @@ jobs:
           ### Included
           - System tray app (\`AIBar.exe\`) with Quick View, Settings, and English/Korean UI
           - Native Windows CLI (\`aibar-cli.exe\`)
-          - Login autostart, tray notifications, and Windows Terminal login
+          - Login autostart, tray notifications, and in-app OAuth / CLI sign-in
           - Per-user installer (\`$setup\`) and portable ZIP (\`$zip\`) for Windows 10 (1903+) / Windows 11 x64
 
           <br>
@@ -303,7 +324,7 @@ jobs:
           ### 포함 내용
           - 시스템 트레이 앱 (\`AIBar.exe\`, Quick View, 설정, 한/영 UI)
           - 네이티브 Windows CLI (\`aibar-cli.exe\`)
-          - 로그인 시 자동 시작, 트레이 알림, Windows Terminal 로그인 연동
+          - 로그인 시 자동 시작, 트레이 알림, 인앱 OAuth 및 CLI 로그인 연동
           - Windows 10(1903+) / Windows 11 x64용 설치 파일(\`$setup\`) 및 포터블 ZIP(\`$zip\`)
 
           <br>

@@ -1,4 +1,4 @@
-# Runs inside Windows Sandbox at logon (start.ps1 maps it to C:\qa). Starts CodexBar on its settings window and
+﻿# Runs inside Windows Sandbox at logon (start.ps1 maps it to C:\qa). Starts CodexBar on its settings window and
 # executes the commands send.ps1 drops into C:\out\cmd, writing each result to C:\out\res.
 $ErrorActionPreference = "Continue"
 $out = "C:\out"
@@ -51,13 +51,13 @@ $app = Start-Process -FilePath "C:\app\AIBar.exe" -ArgumentList "--settings" -Wo
 function Get-AppWindow {
     foreach ($window in [SandboxInput]::Windows([uint32]$app.Id)) {
         $parts = $window.Split("|")
-        if ($parts[1] -match "AIBar|CodexBar") {
+        if ($parts[1] -match "AIBar|CodexBar|Settings|설정|Usage|Spending") {
             $edges = $parts[2].Split(",") | ForEach-Object { [int]$_ }
             return @{ Handle = [IntPtr][long]$parts[0]; X = $edges[0]; Y = $edges[1]
                       W = $edges[2] - $edges[0]; H = $edges[3] - $edges[1] }
         }
     }
-    throw "No CodexBar window is visible."
+    throw "No AIBar window is visible."
 }
 
 $seq = 1

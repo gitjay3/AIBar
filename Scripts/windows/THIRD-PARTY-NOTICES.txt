@@ -4,7 +4,7 @@ AIBar is a Windows build of CodexBar (https://github.com/steipete/CodexBar). AIB
 the MIT License in the LICENSE file in this folder. This folder also contains the following unmodified third-party
 components, loaded as separate dynamic libraries.
 
-Qt 6 (Qt6*.dll, plugins\, qml\)
+Qt 6 (Qt6*.dll, qml\, and Qt plugin folders: iconengines\, imageformats\, networkinformation\, platforms\, styles\, tls\)
   Copyright (C) The Qt Company Ltd. and other contributors.
   Used under the GNU Lesser General Public License version 3 (LGPL-3.0-only).
   License text: licenses\LGPL-3.0.txt, which incorporates licenses\GPL-3.0.txt (both in this folder).

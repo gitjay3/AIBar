@@ -23,10 +23,12 @@ Background research and alternatives are in [windows-tray-research.md](windows-t
 
 ```powershell
 # CLI only (debug by default): .build\<triple>\<config>\CodexBarCLI.exe
-powershell -ExecutionPolicy Bypass -File Scripts\windows\build.ps1 [-Configuration release]
+# Pass -Incremental with -Configuration release to disable WMO for faster local rebuilds.
+powershell -ExecutionPolicy Bypass -File Scripts\windows\build.ps1 [-Configuration release] [-Incremental]
 
 # CLI + tray app, staged as a portable folder: .build\windows-dist\AIBar\
-powershell -ExecutionPolicy Bypass -File Scripts\windows\package-desktop.ps1 [-QtDir <Qt>\6.12.1\msvc2022_64]
+# Pass -SkipCli to rebuild only the Qt app while reusing the existing release CLI.
+powershell -ExecutionPolicy Bypass -File Scripts\windows\package-desktop.ps1 [-QtDir <Qt>\6.12.1\msvc2022_64] [-SkipCli]
 
 # Same, plus .build\windows-dist\AIBar-<version>-windows-x64.zip and -setup.exe (requires Inno Setup 6)
 powershell -ExecutionPolicy Bypass -File Scripts\windows\package-desktop.ps1 -Version 0.85.1.3 -Archive -Installer
@@ -40,7 +42,7 @@ powershell -ExecutionPolicy Bypass -File Scripts\windows\package-desktop.ps1 -Sk
 (`-debug-info-format none`). The Swift runtime DLLs come from the toolchain on `PATH` (falling back to
 `%LOCALAPPDATA%\Programs\Swift`), so the same script runs on CI.
 
-`build.ps1` stages the OS `winsqlite3.lib` as `sqlite3.lib`, works around the MSVC STL / Clang version check, and
+`build.ps1` stages the OS `winsqlite3.lib` as `sqlite3.lib`, uses LLVM's `lld-link` (`-Xswiftc -use-ld=lld`) when available on `PATH`, works around the MSVC STL / Clang version check, and
 embeds `Scripts\windows\codexbar.manifest`. That manifest sets the UTF-8 process code page; without it, the CRT
 and `-A` Win32 calls in `WindowsPOSIXCompat.swift` read UTF-8 paths in the legacy code page (for example CP949),
 and files under a user name with non-ASCII characters fail to open.
@@ -75,16 +77,19 @@ The repository's default branch is `windows-port`, so the dispatch button exists
 
 - A plain launch only adds the tray icon. Clicking it opens Quick View anchored to the notification-area corner of the
   active monitor (consistent whether the icon is pinned on the taskbar or inside the hidden overflow flyout); it hides
-  on focus loss unless pinned. `--settings`, `--quick-view` and the other launcher options work as on Linux.
+  on focus loss unless pinned. Quick View includes collapsible Credits / Extra usage details, and the pinned compact HUD
+  supports top-edge dragging, prev/next & mouse-wheel provider switching, a multi-provider stack toggle (`▾`/`▴`), and
+  explicit expand (`⤢`). `--settings`, `--quick-view` and the other launcher options work as on Linux.
 - Style: FluentWinUI3 (Linux keeps Fusion).
 - Login startup: the current user's `HKCU\...\CurrentVersion\Run` value `AIBar`.
 - Notifications: tray balloon/toast messages instead of the freedesktop service.
 - Sign in / Sign out: Codex (`auth.openai.com` loopback PKCE), Claude (`claude.ai` loopback PKCE), GitHub Copilot
   (OAuth device flow), and OpenRouter (loopback OAuth PKCE) sign in through the default browser directly from Settings
   without requiring external provider CLIs. Sign out removes saved local credentials in-app and is only shown when a
-  provider is signed in or has saved credentials. Gemini shows its terminal sign-in button only when `gemini` CLI is
-  installed. Live status and feedback appear in each enabled provider card.
-- Windows provider support: `antigravity` (PowerShell process scan + `netstat` port detection), `jetbrains`
+  provider is signed in or has saved credentials. Antigravity (`agy` CLI) and Gemini (`gemini` CLI) provide one-click
+  terminal install and terminal sign-in buttons directly in Settings. Live status and feedback appear in each enabled
+  provider card.
+- Windows provider support: `antigravity` (`agy` CLI + PowerShell process scan + `netstat` port detection), `jetbrains`
   (`%APPDATA%` / `%LOCALAPPDATA%`), and `gemini` (`curl.exe`) run natively on Windows. Pure macOS-only providers
   (browser-cookie-only and macOS-app-only probes such as Cursor, Windsurf, Augment, and Zed) are hidden from
   **Add providers** on Windows.
@@ -123,13 +128,12 @@ powershell -File Scripts\windows\sandbox-qa\send.ps1 "state"              # wind
 powershell -File Scripts\windows\sandbox-qa\send.ps1 "quit"
 ```
 
-`-FakeCli` puts no-op `codex.cmd` and `claude.cmd` on the sandbox PATH so the sign-in buttons take the success path.
+`-FakeCli` puts no-op `gemini.cmd` and `agy.cmd` on the sandbox PATH so the CLI sign-in buttons take the success path.
 Only one sandbox runs at a time. Windows 11 24H2 also ships the `wsb` CLI (`wsb list`, `wsb stop --id <id>`,
 `wsb exec`, `wsb share`); `wsb exec` returns only the exit code, so write output to the mapped `out` folder.
 
 ## Known gaps
 
 - No code signing yet: both the per-user Inno Setup installer (`-setup.exe`) and portable ZIP are unsigned, so SmartScreen warns on first run.
-- The Usage & Spend window (`--usage`, `--spending`) is not translated; the Windows tray never opens it.
-- Kimi desktop session discovery, Cursor local app auth (`%APPDATA%\Cursor`), Kiro CLI local state (`%APPDATA%\kiro-cli`),
-  and Antigravity local port discovery (`lsof`/`/proc`) are POSIX-only and do not read Windows installs yet.
+- Kimi desktop session discovery, Cursor local app auth (`%APPDATA%\Cursor`), and Kiro CLI local state (`%APPDATA%\kiro-cli`)
+  are POSIX-only and do not read Windows installs yet.

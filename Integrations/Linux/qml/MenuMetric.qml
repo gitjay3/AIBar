@@ -33,7 +33,8 @@ ColumnLayout {
             textFormat: Text.PlainText
         }
         Label {
-            text: Usage.resetText(root.metric.resetsAt, clock.now, root.resetDisplay)
+            text: Usage.resetText(root.metric.resetsAt, clock.now, root.resetDisplay, root.metric.remaining)
+            visible: text !== ""
             color: root.secondaryText
             font.pixelSize: 11
             horizontalAlignment: Text.AlignRight
@@ -56,6 +57,15 @@ ColumnLayout {
             height: parent.height
             radius: parent.radius
             color: root.warning ? "#d9874a" : root.accent
+            Behavior on width {
+                NumberAnimation {
+                    duration: 220
+                    easing.type: Easing.OutCubic
+                }
+            }
+            Behavior on color {
+                ColorAnimation { duration: 160 }
+            }
         }
     }
     Label {

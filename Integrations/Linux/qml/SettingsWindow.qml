@@ -872,7 +872,6 @@ ApplicationWindow {
         property string title
         property string description
         property string icon: ""
-        property color descriptionColor: window.secondaryText
         readonly property bool stacked: controlRow.implicitWidth >= 140 && width - controlRow.implicitWidth < 250
         default property alias controls: controlRow.data
         Layout.fillWidth: true
@@ -904,7 +903,7 @@ ApplicationWindow {
                 Label {
                     visible: text !== ""
                     text: row.description
-                    color: row.descriptionColor
+                    color: window.secondaryText
                     font.pixelSize: 12
                     wrapMode: Text.Wrap
                     Layout.fillWidth: true

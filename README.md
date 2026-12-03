@@ -7,15 +7,16 @@
 **Keep every AI coding quota visible on your Windows taskbar.**
 
 <p>
-  <a href="./README.md"><img src="https://img.shields.io/badge/English-0078d4?style=for-the-badge" alt="English" /></a>
-  <a href="./README.ko.md"><img src="https://img.shields.io/badge/%ED%95%9C%EA%B5%AD%EC%96%B4-2b3137?style=for-the-badge" alt="한국어" /></a>
+  <a href="./README.md"><img src="https://badgen.net/badge/x/English/0078d4?label=&scale=1.2" alt="English" /></a>
+  &nbsp;
+  <a href="./README.ko.md"><img src="https://badgen.net/badge/x/%ED%95%9C%EA%B5%AD%EC%96%B4/2b3137?label=&scale=1.2" alt="한국어" /></a>
 </p>
 
 <p>
-  <a href="https://github.com/gitjay3/AIBar/releases/latest"><img src="https://img.shields.io/github/v/release/gitjay3/AIBar?style=flat-square&logo=github&color=0a0a0c" alt="Latest release" /></a>
-  <img src="https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078d4?style=flat-square" alt="Windows 10/11 x64" />
-  <img src="https://img.shields.io/badge/Stack-Qt%206%20%2B%20Swift-1793d1?style=flat-square&logo=qt&logoColor=white" alt="Qt 6 + Swift" />
-  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-6e5aff?style=flat-square" alt="MIT License" /></a>
+  <a href="https://github.com/gitjay3/AIBar/releases/latest"><img src="https://badgen.net/github/release/gitjay3/AIBar?icon=github&color=black" alt="Latest release" /></a>
+  <img src="https://badgen.net/badge/Windows/10%20%2F%2011%20x64/0078d4" alt="Windows 10/11 x64" />
+  <img src="https://badgen.net/badge/Stack/Qt%206%20%2B%20Swift/1793d1" alt="Qt 6 + Swift" />
+  <a href="./LICENSE"><img src="https://badgen.net/badge/License/MIT/6e5aff" alt="MIT License" /></a>
 </p>
 
 <p>
@@ -42,21 +43,37 @@
   <tr>
     <td width="50%" valign="top">
       <h3>Taskbar Usage Widget</h3>
-      Always-on compact quota meters docked beside the Windows 11 system tray without stealing focus. Scroll to switch providers, auto-matches dark/light taskbar themes, and auto-hides in fullscreen apps.
+      <ul>
+        <li>Always-on compact quota meters docked beside the Windows 11 system tray without stealing focus</li>
+        <li>Scroll to switch providers instantly</li>
+        <li>Auto-matches dark/light taskbar themes and auto-hides in fullscreen apps</li>
+      </ul>
     </td>
     <td width="50%" valign="top">
       <h3>Quick View &amp; Pinned HUD</h3>
-      FluentWinUI3 dropdown anchored to the notification corner with smooth transitions, collapsible Credits / Extra usage / Balance details, 30-day local cost summary, and a floating pinned HUD.
+      <ul>
+        <li>FluentWinUI3 dropdown anchored to the notification corner with smooth transitions</li>
+        <li>Collapsible Credits, Extra usage, and Balance details</li>
+        <li>30-day local cost summary and floating pinned HUD</li>
+      </ul>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
       <h3>In-App OAuth &amp; CLI Sign-In</h3>
-      Connect accounts directly from Settings without pasting tokens or cookies: browser OAuth PKCE for Codex, Claude, and OpenRouter, device flow for GitHub Copilot, and one-click <code>agy</code> CLI setup for Antigravity.
+      <ul>
+        <li>Connect accounts directly from Settings without pasting tokens or cookies</li>
+        <li>Browser OAuth PKCE for Codex, Claude, and OpenRouter</li>
+        <li>Device flow for GitHub Copilot and one-click <code>agy</code> CLI setup for Antigravity</li>
+      </ul>
     </td>
     <td width="50%" valign="top">
       <h3>Native Windows Experience</h3>
-      Windows 10/11 toast notifications, login autostart, automatic update checks with direct download, High-DPI Inno Setup 6 installer with in-place upgrades, native <code>bcrypt.dll</code> crypto, and English/Korean UI.
+      <ul>
+        <li>Windows 10/11 toast notifications, login autostart, and in-app update checks</li>
+        <li>High-DPI Inno Setup 6 installer with in-place upgrades</li>
+        <li>Native <code>bcrypt.dll</code> crypto and English/Korean UI</li>
+      </ul>
     </td>
   </tr>
 </table>
@@ -93,12 +110,12 @@ gh release verify-asset windows-v1.0.0 AIBar-1.0.0-windows-x64-setup.exe -R gitj
 
 | Provider | Sign-In / Data Source |
 | --- | --- |
-| ![Codex](https://img.shields.io/badge/Codex-10a37f?style=flat-square&logo=openai&logoColor=white) | In-app browser OAuth PKCE (or local Codex CLI session) |
-| ![Claude](https://img.shields.io/badge/Claude-d97757?style=flat-square&logo=anthropic&logoColor=white) | In-app browser OAuth PKCE (or local Claude Code session) |
-| ![GitHub Copilot](https://img.shields.io/badge/Copilot-24292f?style=flat-square&logo=githubcopilot&logoColor=white) | In-app GitHub device-code OAuth |
-| ![OpenRouter](https://img.shields.io/badge/OpenRouter-6467f2?style=flat-square) | In-app browser OAuth PKCE |
-| ![Antigravity](https://img.shields.io/badge/Antigravity-4285f4?style=flat-square&logo=google&logoColor=white) | Official `agy` CLI (install & sign in from Settings) |
-| ![Gemini](https://img.shields.io/badge/Gemini-8e75b2?style=flat-square&logo=googlegemini&logoColor=white) | `gemini` CLI (for eligible organization accounts; personal accounts should use Antigravity) |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="https://unpkg.com/@lobehub/icons-static-png@latest/dark/openai.png"><img src="https://unpkg.com/@lobehub/icons-static-png@latest/light/openai.png" width="20" height="20" align="absmiddle" alt="Codex" /></picture>&nbsp; **Codex** | In-app browser OAuth PKCE (or local Codex CLI session) |
+| <img src="https://unpkg.com/@lobehub/icons-static-png@latest/dark/claude-color.png" width="20" height="20" align="absmiddle" alt="Claude" />&nbsp; **Claude** | In-app browser OAuth PKCE (or local Claude Code session) |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="https://unpkg.com/@lobehub/icons-static-png@latest/dark/githubcopilot.png"><img src="https://unpkg.com/@lobehub/icons-static-png@latest/light/githubcopilot.png" width="20" height="20" align="absmiddle" alt="GitHub Copilot" /></picture>&nbsp; **GitHub Copilot** | In-app GitHub device-code OAuth |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="https://unpkg.com/@lobehub/icons-static-png@latest/dark/openrouter.png"><img src="https://unpkg.com/@lobehub/icons-static-png@latest/light/openrouter.png" width="20" height="20" align="absmiddle" alt="OpenRouter" /></picture>&nbsp; **OpenRouter** | In-app browser OAuth PKCE |
+| <img src="https://unpkg.com/@lobehub/icons-static-png@latest/dark/antigravity-color.png" width="20" height="20" align="absmiddle" alt="Antigravity" />&nbsp; **Antigravity** | Official `agy` CLI (install & sign in from Settings) |
+| <img src="https://unpkg.com/@lobehub/icons-static-png@latest/dark/gemini-color.png" width="20" height="20" align="absmiddle" alt="Gemini" />&nbsp; **Gemini** | `gemini` CLI (for eligible organization accounts; personal accounts should use Antigravity) |
 | **More providers** | Click **Show more providers** in **Settings -> Providers** |
 
 ---

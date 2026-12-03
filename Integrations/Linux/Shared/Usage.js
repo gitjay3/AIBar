@@ -33,6 +33,8 @@ function ordinaryGeminiQuota(extra) {
 // Duration name for a reported cadence; empty when the provider omits window metadata.
 function cadenceLabel(minutes) {
     if (!minutes || minutes <= 0) return "";
+    // The 7-day window is the familiar weekly limit; name it that way for every provider.
+    if (minutes === 10080) return qsTr("Weekly");
     if (minutes >= 1440) return qsTr("%1 day").arg(Math.round(minutes / 1440));
     if (minutes % 60 === 0) return qsTr("%1 hour").arg(minutes / 60);
     return qsTr("%1 min").arg(minutes);
@@ -482,6 +484,22 @@ function displayWindows(entry) {
         if (ma !== mb) return ma - mb;
         return a.i - b.i;
     }).map(function(item) { return item.w; });
+}
+
+// Short cadence label for tight spaces (the taskbar widget). Antigravity names its pools after the
+// model family ("Gemini 5-hour"); show the cadence through cadenceLabel instead, exactly as rows()
+// labels other providers' windows ("5 hour", "Weekly").
+function compactWindowLabel(entry, win) {
+    var label = String(win && win.label || "");
+    if (!entry || entry.provider !== "antigravity") return label;
+    if (win.minutes > 0) return cadenceLabel(win.minutes);
+    // Per-model pools often omit their cadence; read it from the title.
+    var rest = label.replace(/^(gemini|claude\s*\/\s*gpt|claude|gpt)\b[\s:·-]*/i, "").trim();
+    if (/^week/i.test(rest)) return cadenceLabel(10080);
+    if (/^(5[\s-]?h|five)/i.test(rest)) return cadenceLabel(300);
+    if (/^session/i.test(rest)) return windowLabel("Session");
+    // No cadence to show (e.g. a per-model lane such as "Gemini 3 Pro"): the model name is the label.
+    return label;
 }
 
 function formatExtraAmount(amount, currency) {

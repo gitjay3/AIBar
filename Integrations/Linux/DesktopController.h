@@ -36,6 +36,7 @@ class DesktopController : public QObject {
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
     Q_PROPERTY(bool costBusy READ costBusy NOTIFY changed)
     Q_PROPERTY(bool stale READ stale NOTIFY changed)
+    Q_PROPERTY(bool reduceMotion READ reduceMotion NOTIFY motionChanged)
     Q_PROPERTY(QString updated READ updated NOTIFY changed)
 
 public:
@@ -63,10 +64,15 @@ public:
     bool costBusy() const { return m_cost.state() != QProcess::NotRunning; }
     bool stale() const;
     QString updated() const;
+    bool reduceMotion() const { return m_reduceMotion; }
+    void refreshMotionPreference();
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void refreshCosts();
     Q_INVOKABLE void showWindow(const QString &page);
+    Q_INVOKABLE void requestQuickViewToggle() { emit quickViewToggleRequested(); }
+    Q_INVOKABLE void requestTrayMenu() { emit trayMenuRequested(); }
     Q_INVOKABLE bool saveSettings(const QVariantMap &changes);
+    Q_INVOKABLE void rememberTaskbarProvider(const QString &provider);
     Q_INVOKABLE void copySummary();
     Q_INVOKABLE void fitQuickView(QWindow *window, bool compact);
     Q_INVOKABLE void fitDesktopWindow(QWindow *window);
@@ -75,8 +81,11 @@ public:
 signals:
     void changed();
     void settingsChanged();
+    void motionChanged();
     void accountStatusChanged();
     void windowRequested(const QString &page);
+    void quickViewToggleRequested();
+    void trayMenuRequested();
     // Windows has no freedesktop notification service; the tray icon shows these instead.
     void notificationRequested(const QString &title, const QString &body);
 
@@ -126,7 +135,9 @@ private:
     qint64 m_updated = 0, m_costUpdated = 0, m_costRequested = 0;
     int m_generation = 0;
     bool m_configBlocked = false;
+    bool m_reduceMotion = false;
     void loadSettings(const QString &cliOverride);
+    bool writeSettingsFile(const QVariantMap &values);
     QString cliExecutable() const;
     bool validate(QVariantMap &settings);
     void probe(QProcess &process, const QStringList &command, bool cost);

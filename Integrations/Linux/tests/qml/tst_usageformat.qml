@@ -43,10 +43,20 @@ TestCase {
     }
 
     function test_cadenceLabelFormatsWholeDaysHoursAndMinutes() {
-        compare(Usage.cadenceLabel(10080), "7 day");
+        compare(Usage.cadenceLabel(10080), "Weekly");
         compare(Usage.cadenceLabel(43140), "30 day");
         compare(Usage.cadenceLabel(300), "5 hour");
         compare(Usage.cadenceLabel(30), "30 min");
         compare(Usage.cadenceLabel(0), "");
+    }
+
+    function test_compactWindowLabelDropsAntigravityModelFamily() {
+        const ag = {provider: "antigravity"};
+        compare(Usage.compactWindowLabel(ag, {label: "Gemini 5-hour", minutes: null}), "5 hour");
+        compare(Usage.compactWindowLabel(ag, {label: "Gemini weekly", minutes: null}), "Weekly");
+        compare(Usage.compactWindowLabel(ag, {label: "Claude/GPT weekly", minutes: null}), "Weekly");
+        compare(Usage.compactWindowLabel(ag, {label: "Gemini anything", minutes: 10080}), "Weekly");
+        compare(Usage.compactWindowLabel(ag, {label: "Gemini 3 Pro", minutes: null}), "Gemini 3 Pro");
+        compare(Usage.compactWindowLabel({provider: "codex"}, {label: "Session", minutes: 300}), "Session");
     }
 }

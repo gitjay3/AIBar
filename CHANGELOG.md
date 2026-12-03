@@ -9,6 +9,8 @@
 - Windows: keep Claude's OAuth error when Auto has no supported fallback, and explain usage rate limits in the tray.
 - Windows: keep the default bundled CLI path portable when saving desktop settings.
 - Windows: fix a sign-out dialog layout loop when changing the desktop language.
+- Windows: start with seven providers, show additional integrations with **Show more providers**, and guide personal Gemini accounts to Antigravity.
+- Windows: switch providers directly from the taskbar widget and receive native Windows usage notifications.
 - Desktop: use the measured quota duration when a provider also supplies a generic quota label.
 - Desktop: show sign-in and sign-out results in the provider's own settings row, explain why the last shown provider can't be turned off, and translate the sign-out dialog buttons.
 

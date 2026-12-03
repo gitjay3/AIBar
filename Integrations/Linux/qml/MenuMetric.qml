@@ -15,6 +15,7 @@ ColumnLayout {
     property color primaryText
     property color secondaryText
     property color trackColor
+    property bool reduceMotion: false
     readonly property int amount: Usage.quotaValue(metric.remaining, quotaDisplay)
     readonly property bool warning: warningColors && metric.remaining <= notifyThreshold
     spacing: 5
@@ -28,6 +29,8 @@ ColumnLayout {
             color: root.primaryText
             font.pixelSize: 13
             font.weight: Font.Medium
+            // Tabular digits: "5%" → "100%" changes no glyph widths, so the row does not wobble as values update.
+            font.features: ({ "tnum": 1 })
             elide: Text.ElideRight
             Layout.fillWidth: true
             textFormat: Text.PlainText
@@ -57,10 +60,12 @@ ColumnLayout {
             height: parent.height
             radius: parent.radius
             color: root.warning ? "#d9874a" : root.accent
+            // Windows "point to point" curve; instant when the system's Animation effects are off.
             Behavior on width {
                 NumberAnimation {
-                    duration: 220
-                    easing.type: Easing.OutCubic
+                    duration: root.reduceMotion ? 0 : 250
+                    easing.type: Easing.BezierSpline
+                    easing.bezierCurve: [0.55, 0, 0, 1, 1, 1]
                 }
             }
             Behavior on color {

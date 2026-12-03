@@ -935,6 +935,14 @@
         <source>Install Gemini CLI…</source>
         <translation>Gemini CLI 설치…</translation>
     </message>
+      <message>
+          <source>For personal Google accounts, use Antigravity. Gemini CLI is for eligible organization accounts.</source>
+          <translation>개인 Google 계정은 Antigravity를 사용하세요. Gemini CLI는 지원되는 조직 계정에서 사용할 수 있습니다.</translation>
+      </message>
+      <message>
+          <source>Add Antigravity</source>
+          <translation>Antigravity 추가</translation>
+      </message>
     <message>
         <source>Continue installation in the terminal window, then click Refresh now.</source>
         <translation>터미널 창에서 설치를 완료한 뒤 지금 새로 고침을 누르세요.</translation>
@@ -967,6 +975,14 @@
         <source>Search providers…</source>
         <translation>공급자 검색…</translation>
     </message>
+      <message>
+          <source>Show more providers</source>
+          <translation>공급자 더 보기</translation>
+      </message>
+      <message>
+          <source>No more providers to add.</source>
+          <translation>더 추가할 공급자가 없습니다.</translation>
+      </message>
     <message>
         <source>No matching providers.</source>
         <translation>일치하는 공급자가 없습니다.</translation>
@@ -975,9 +991,17 @@
         <source>All providers are enabled.</source>
         <translation>모든 공급자가 켜져 있습니다.</translation>
     </message>
+    <message>
+        <source>The taskbar widget is always shown; scroll on it to switch providers. The tray icon returns automatically when the taskbar is vertical or auto-hides.</source>
+        <translation>작업표시줄 위젯은 항상 표시되며, 위젯 위에서 휠로 AI를 전환합니다. 작업표시줄이 세로이거나 자동 숨김이면 트레이 아이콘이 자동으로 다시 표시됩니다.</translation>
+    </message>
 </context>
 <context>
     <name>Tray</name>
+    <message>
+        <source>Show tray icon</source>
+        <translation>트레이 아이콘 표시</translation>
+    </message>
     <message>
         <location filename="../main.cpp" line="211" />
         <source>Settings…</source>

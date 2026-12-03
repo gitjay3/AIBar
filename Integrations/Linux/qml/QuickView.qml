@@ -14,8 +14,24 @@ ApplicationWindow {
     readonly property int availableHeight: trayWorkArea.height > 0 ? trayWorkArea.height
         : Screen.desktopAvailableHeight > 32 ? Screen.desktopAvailableHeight - 32 : 680
     readonly property int maxExpandedHeight: Math.min(680, availableHeight)
-    readonly property int expandedHeight: Math.min(maxExpandedHeight,
-        expandedHeightPreference || Math.max(360, Math.ceil(bodyContent.height + 286)))
+    // Sized from where the credits/extra section is heading, not its animated height: the window resizes once
+    // when the section is toggled instead of on every frame of the open/close animation.
+    readonly property real targetBodyHeight: bodyContent.height - extraDetailsClip.height +
+        (extraDetailsSection.visible && extraDetailsExpanded ? extraDetailsBody.implicitHeight : 0)
+    readonly property int naturalHeight: Math.min(maxExpandedHeight,
+        expandedHeightPreference || Math.max(360, Math.ceil(targetBodyHeight + 286)))
+    // While open, the dropdown only grows: switching to a provider with fewer rows keeps the height instead of
+    // resizing the native window (and re-anchoring it) on every tab change, which made switching stutter.
+    // It shrinks back to fit the next time it opens.
+    property int heldHeight: 0
+    readonly property int expandedHeight: Math.min(maxExpandedHeight, Math.max(naturalHeight, heldHeight))
+    onNaturalHeightChanged: if (visible && !pinned) heldHeight = Math.max(heldHeight, naturalHeight)
+    onVisibleChanged: if (!visible) heldHeight = 0
+    Timer {
+        id: collapseSettle
+        interval: window.motionMs + 20
+        onTriggered: window.heldHeight = 0
+    }
     height: expandedHeight
     minimumWidth: pinned ? 180 : Math.min(360, trayWorkArea.width || 360)
     minimumHeight: pinned ? capsuleHeight : Math.min(320, maxExpandedHeight)
@@ -66,9 +82,14 @@ ApplicationWindow {
     property int lastSelectedIndex: 0
     property int transitionDirection: 1
     property bool extraDetailsExpanded: false
+    // Windows 11 motion: entrances use the fast-in curve cubic-bezier(0,0,0,1) at 167 ms and opacity fades are
+    // linear 83 ms. Windows' "Animation effects" switch off (desktop.reduceMotion) makes every change instant.
+    readonly property int motionMs: desktop.reduceMotion ? 0 : 167
+    readonly property int fadeMs: desktop.reduceMotion ? 0 : 83
+    readonly property var fastInCurve: [0, 0, 0, 1, 1, 1]
     onSelectedIndexChanged: {
         extraDetailsExpanded = false;
-        if (selectedIndex !== lastSelectedIndex && selectedIndex >= 0 && lastSelectedIndex >= 0) {
+        if (!desktop.reduceMotion && selectedIndex !== lastSelectedIndex && selectedIndex >= 0 && lastSelectedIndex >= 0) {
             transitionDirection = selectedIndex > lastSelectedIndex ? 1 : -1;
             selectedColumn.opacity = 0;
             selectedColumn.slideOffset = 10 * transitionDirection;
@@ -224,7 +245,7 @@ ApplicationWindow {
                 Image {
                     id: capsuleIcon
                     source: window.capsuleEntry ? "image://provider-icon/" + window.capsuleEntry.provider +
-                        "?color=" + window.primaryText.toString().slice(1) : ""
+                        "?brand=1&color=" + window.primaryText.toString().slice(1) : ""
                     visible: status === Image.Ready
                     Layout.preferredWidth: 18
                     Layout.preferredHeight: 18
@@ -374,7 +395,7 @@ ApplicationWindow {
                                         id: stackIcon
                                         anchors.centerIn: parent
                                         source: "image://provider-icon/" + stackEntryRow.modelData.provider +
-                                            "?color=" + window.primaryText.toString().slice(1)
+                                            "?brand=1&color=" + window.primaryText.toString().slice(1)
                                         visible: status === Image.Ready
                                         width: 18
                                         height: 18
@@ -518,10 +539,12 @@ ApplicationWindow {
                 height: tabs.height - 4
                 radius: 9
                 color: window.accent
+                // Windows "point to point" curve: the highlight travels from one tab to the next.
                 Behavior on x {
                     NumberAnimation {
-                        duration: 210
-                        easing.type: Easing.OutCubic
+                        duration: window.motionMs
+                        easing.type: Easing.BezierSpline
+                        easing.bezierCurve: [0.55, 0, 0, 1, 1, 1]
                     }
                 }
             }
@@ -546,8 +569,10 @@ ApplicationWindow {
                         }
                         Image {
                             id: providerIcon
-                            source: "image://provider-icon/" + modelData.provider + "?color=" +
-                                (selected ? "ffffff" : window.secondaryText.toString().slice(1))
+                            // Full-color logo, except on the accent-filled selected tab where a blue logo would
+                            // disappear; there the white template keeps contrast.
+                            source: "image://provider-icon/" + modelData.provider +
+                                (selected ? "?color=ffffff" : "?brand=1&color=" + window.secondaryText.toString().slice(1))
                             width: 18; height: 18
                             sourceSize.width: 36; sourceSize.height: 36
                             anchors.horizontalCenter: parent.horizontalCenter
@@ -643,15 +668,15 @@ ApplicationWindow {
                             property: "opacity"
                             from: 0
                             to: 1
-                            duration: 170
-                            easing.type: Easing.OutCubic
+                            duration: window.fadeMs
                         }
                         NumberAnimation {
                             target: selectedColumn
                             property: "slideOffset"
                             to: 0
-                            duration: 190
-                            easing.type: Easing.OutCubic
+                            duration: window.motionMs
+                            easing.type: Easing.BezierSpline
+                            easing.bezierCurve: window.fastInCurve
                         }
                     }
                     RowLayout {
@@ -714,12 +739,17 @@ ApplicationWindow {
                         ToolTip.text: qsTr("Open the status page")
                     }
                     Rectangle { width: parent.width; height: 1; color: window.dividerColor }
+                    // Modeled by count, not by the windows array: rows are reused across tab switches and refreshes
+                    // (a new array rebuilt every row), so bars animate to the new values instead of popping in.
                     Repeater {
-                        model: window.selectedEntry ? Usage.displayWindows(window.selectedEntry) : []
+                        id: metricRows
+                        readonly property var windows: window.selectedEntry ? Usage.displayWindows(window.selectedEntry) : []
+                        model: windows.length
                         MenuMetric {
-                            required property var modelData
+                            required property int index
                             width: parent.width
-                            metric: modelData
+                            // A row being removed can briefly outlive its window; keep it renderable.
+                            metric: metricRows.windows[index] || ({label: "", remaining: 0, resetsAt: "", pace: ""})
                             quotaDisplay: desktop.settings.quotaDisplay
                             resetDisplay: desktop.settings.resetDisplay
                             showPace: desktop.settings.showPace
@@ -729,6 +759,7 @@ ApplicationWindow {
                             primaryText: window.primaryText
                             secondaryText: window.secondaryText
                             trackColor: window.trackColor
+                            reduceMotion: !!desktop.reduceMotion
                         }
                     }
                     ColumnLayout {
@@ -747,26 +778,92 @@ ApplicationWindow {
                         visible: hasCredits || hasExtra
                         width: parent.width
                         spacing: 8
+                        readonly property string creditsText: hasCredits
+                            ? qsTr("%1 remaining").arg(String(window.selectedEntry.credits)) : ""
                         Rectangle { Layout.fillWidth: true; height: 1; color: window.dividerColor }
-                        Button {
+                        // Expander header styled like the metric rows above it: title flush with their labels, the
+                        // headline value on the right so the collapsed state still answers "how much is left", and a
+                        // drawn chevron (Windows Expander puts it on the right and flips it when open).
+                        AbstractButton {
+                            id: extraDetailsToggle
                             objectName: "extraDetailsToggle"
                             Layout.fillWidth: true
-                            implicitHeight: 28
-                            flat: true
-                            onClicked: window.extraDetailsExpanded = !window.extraDetailsExpanded
-                            Accessible.name: extraDetailsSection.toggleTitle
-                            contentItem: Label {
-                                text: (window.extraDetailsExpanded ? "▾ " : "▸ ") + extraDetailsSection.toggleTitle
-                                color: window.secondaryText
-                                font.pixelSize: 13
-                                font.weight: Font.Medium
-                                verticalAlignment: Text.AlignVCenter
-                                elide: Text.ElideRight
-                                textFormat: Text.PlainText
+                            // Hover fill reaches 8 px past the text on both sides while the text stays aligned.
+                            Layout.leftMargin: -8
+                            Layout.rightMargin: -8
+                            implicitHeight: 32
+                            leftPadding: 8
+                            rightPadding: 8
+                            hoverEnabled: true
+                            onClicked: {
+                                // The tab-switch height hold must not apply here: opening fits the window to the
+                                // expanded section at once; closing gives the space back after the close animation.
+                                window.extraDetailsExpanded = !window.extraDetailsExpanded;
+                                if (window.extraDetailsExpanded) window.heldHeight = 0;
+                                else collapseSettle.restart();
                             }
+                            Accessible.name: extraDetailsSection.toggleTitle
+                            Accessible.role: Accessible.Button
                             background: Rectangle {
                                 radius: 6
-                                color: parent.hovered ? window.hoverColor : "transparent"
+                                color: extraDetailsToggle.pressed ? Qt.rgba(window.primaryText.r, window.primaryText.g, window.primaryText.b, 0.12)
+                                    : extraDetailsToggle.hovered ? window.hoverColor : "transparent"
+                                Behavior on color { ColorAnimation { duration: window.fadeMs } }
+                            }
+                            contentItem: RowLayout {
+                                spacing: 10
+                                Label {
+                                    text: extraDetailsSection.toggleTitle
+                                    color: window.primaryText
+                                    font.pixelSize: 13
+                                    font.weight: Font.Medium
+                                    elide: Text.ElideRight
+                                    textFormat: Text.PlainText
+                                    Layout.fillWidth: true
+                                }
+                                Label {
+                                    // Collapsed preview: credits when present, otherwise the extra-usage summary.
+                                    text: extraDetailsSection.hasCredits ? extraDetailsSection.creditsText
+                                        : extraDetailsSection.summaryText
+                                    opacity: window.extraDetailsExpanded ? 0 : 1
+                                    color: window.secondaryText
+                                    font.pixelSize: 12
+                                    font.features: ({ "tnum": 1 })
+                                    elide: Text.ElideRight
+                                    textFormat: Text.PlainText
+                                    horizontalAlignment: Text.AlignRight
+                                    Layout.maximumWidth: extraDetailsToggle.availableWidth * 0.55
+                                    Behavior on opacity { NumberAnimation { duration: window.fadeMs } }
+                                }
+                                Canvas {
+                                    id: extraChevron
+                                    Layout.preferredWidth: 10
+                                    Layout.preferredHeight: 10
+                                    Layout.alignment: Qt.AlignVCenter
+                                    readonly property color stroke: window.secondaryText
+                                    onStrokeChanged: requestPaint()
+                                    rotation: window.extraDetailsExpanded ? 180 : 0
+                                    Behavior on rotation {
+                                        NumberAnimation {
+                                            duration: window.motionMs
+                                            easing.type: Easing.BezierSpline
+                                            easing.bezierCurve: window.fastInCurve
+                                        }
+                                    }
+                                    onPaint: {
+                                        const ctx = getContext("2d");
+                                        ctx.reset();
+                                        ctx.strokeStyle = stroke;
+                                        ctx.lineWidth = 1.4;
+                                        ctx.lineCap = "round";
+                                        ctx.lineJoin = "round";
+                                        ctx.beginPath();
+                                        ctx.moveTo(1.5, 3.5);
+                                        ctx.lineTo(5, 7);
+                                        ctx.lineTo(8.5, 3.5);
+                                        ctx.stroke();
+                                    }
+                                }
                             }
                         }
                         Item {
@@ -775,8 +872,13 @@ ApplicationWindow {
                             Layout.preferredHeight: window.extraDetailsExpanded ? extraDetailsBody.implicitHeight : 0
                             clip: true
                             Behavior on Layout.preferredHeight {
-                                NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
+                                NumberAnimation {
+                                    duration: window.motionMs
+                                    easing.type: Easing.BezierSpline
+                                    easing.bezierCurve: window.fastInCurve
+                                }
                             }
+                            // Key/value rows aligned with the header text (no extra indent).
                             ColumnLayout {
                                 id: extraDetailsBody
                                 objectName: "extraDetailsBody"
@@ -784,35 +886,44 @@ ApplicationWindow {
                                 opacity: window.extraDetailsExpanded ? 1 : 0
                                 anchors.left: parent.left
                                 anchors.right: parent.right
-                                anchors.leftMargin: 12
-                                spacing: 8
+                                spacing: 6
                                 Behavior on opacity {
-                                    NumberAnimation { duration: 150 }
+                                    NumberAnimation { duration: window.fadeMs }
                                 }
-                                ColumnLayout {
+                                RowLayout {
                                     visible: extraDetailsSection.hasCredits
                                     Layout.fillWidth: true
-                                    spacing: 4
-                                    Label { text: qsTr("Credits"); color: window.primaryText; font.pixelSize: 14; font.weight: Font.DemiBold }
+                                    spacing: 8
                                     Label {
-                                        text: window.selectedEntry ? qsTr("%1 remaining").arg(String(window.selectedEntry.credits)) : ""
-                                        color: window.secondaryText; font.pixelSize: 13
+                                        text: qsTr("Credits")
+                                        color: window.secondaryText; font.pixelSize: 12
+                                        Layout.fillWidth: true
+                                    }
+                                    Label {
+                                        text: extraDetailsSection.creditsText
+                                        color: window.primaryText; font.pixelSize: 12; font.weight: Font.Medium
+                                        font.features: ({ "tnum": 1 })
+                                        textFormat: Text.PlainText
                                     }
                                 }
-                                ColumnLayout {
+                                RowLayout {
                                     visible: extraDetailsSection.hasExtra
                                     Layout.fillWidth: true
-                                    spacing: 4
+                                    spacing: 8
                                     Label {
                                         text: extraDetailsSection.extraTitle
-                                        color: window.primaryText; font.pixelSize: 14; font.weight: Font.DemiBold
+                                        color: window.secondaryText; font.pixelSize: 12
+                                        Layout.alignment: Qt.AlignTop
                                     }
                                     Label {
                                         text: extraDetailsSection.summaryText
-                                        color: window.secondaryText; font.pixelSize: 13
+                                        color: window.primaryText; font.pixelSize: 12; font.weight: Font.Medium
+                                        font.features: ({ "tnum": 1 })
+                                        horizontalAlignment: Text.AlignRight
                                         Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
                                     }
                                 }
+                                Item { implicitHeight: 2 }
                             }
                         }
                     }

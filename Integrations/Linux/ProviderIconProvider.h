@@ -20,6 +20,12 @@ public:
         const auto dimensions = requestedSize.isValid() ? requestedSize : QSize(36, 36);
         QImage image(dimensions, QImage::Format_ARGB32_Premultiplied);
         image.fill(Qt::transparent);
+        // "brand=1" asks for the original-color logo, like the macOS brand icon style. Only curated
+        // Brand-ProviderIcon-* assets have reliable colors; others fall through to the tinted template.
+        if (id.section('?', 1).split('&').contains("brand=1") && renderBrand(image, provider)) {
+            if (size) *size = dimensions;
+            return image;
+        }
         QFile icon(":/logos/ProviderIcon-" + provider + ".svg");
         if (icon.open(QIODevice::ReadOnly)) {
             QSvgRenderer svg(icon.readAll());
@@ -40,6 +46,28 @@ public:
     }
 
 private:
+    // Draws the full-color brand asset centered at its own aspect ratio; false when the provider has none.
+    static bool renderBrand(QImage &image, const QString &provider) {
+        const auto base = ":/brand/Brand-ProviderIcon-" + provider;
+        QPainter painter(&image);
+        painter.setRenderHint(QPainter::Antialiasing, true);
+        painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
+        QFile svgFile(base + ".svg");
+        if (svgFile.open(QIODevice::ReadOnly)) {
+            QSvgRenderer svg(svgFile.readAll());
+            if (svg.isValid()) {
+                svg.setAspectRatioMode(Qt::KeepAspectRatio);
+                svg.render(&painter, QRectF(image.rect()));
+                return true;
+            }
+        }
+        const QImage png(base + ".png");
+        if (png.isNull()) return false;
+        const auto scaled = png.scaled(image.size(), Qt::KeepAspectRatio, Qt::SmoothTransformation);
+        painter.drawImage((image.width() - scaled.width()) / 2, (image.height() - scaled.height()) / 2, scaled);
+        return true;
+    }
+
     static void renderMonogram(QImage &image, const QString &provider, const QColor &color) {
         QPainter painter(&image);
         painter.setRenderHint(QPainter::Antialiasing, true);

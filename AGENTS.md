@@ -33,7 +33,7 @@
 - Run focused tests during development; the final code needs focused tests plus `make check`, with the full suite from PR CI or a background run. Repeat successful full checks when relevant inputs or the environment change, a failure or unresolved concern requires it, or a maintainer requests it; do not repeat them solely to prepare a report.
 
 ## Commit & PR Guidelines
-- Commit messages: short imperative clauses (e.g., “Improve usage probe”, “Fix icon dimming”); keep commits scoped.
+- Commit messages: follow Conventional Commits (`<type>(<optional-scope>): <short imperative summary>`, e.g., `feat(windows): add taskbar usage widget`, `fix(desktop): prevent zombie deadline timers`, `docs: split README into English and Korean`); allowed types: `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`; keep commits scoped.
 - PRs/patches should list summary, commands run, screenshots/GIFs for UI changes, and linked issue/reference when relevant.
 
 ## Agent Notes

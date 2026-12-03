@@ -237,6 +237,10 @@
 <context>
     <name>QuickView</name>
     <message>
+        <source>Download update (%1)</source>
+        <translation>업데이트 다운로드 (%1)</translation>
+    </message>
+    <message>
         <source>Spending details</source>
         <translation>지출 상세</translation>
     </message>
@@ -1002,6 +1006,38 @@
     <message>
         <source>Sign in again…</source>
         <translation>다시 로그인…</translation>
+    </message>
+    <message>
+        <source>Updates</source>
+        <translation>업데이트</translation>
+    </message>
+    <message>
+        <source>Checking for updates…</source>
+        <translation>업데이트 확인 중…</translation>
+    </message>
+    <message>
+        <source>Version %1 is available (current %2).</source>
+        <translation>새 버전 %1이 있습니다 (현재 %2).</translation>
+    </message>
+    <message>
+        <source>You're up to date (%1).</source>
+        <translation>최신 버전입니다 (%1).</translation>
+    </message>
+    <message>
+        <source>Couldn't check for updates.</source>
+        <translation>업데이트를 확인하지 못했습니다.</translation>
+    </message>
+    <message>
+        <source>Current version: %1</source>
+        <translation>현재 버전: %1</translation>
+    </message>
+    <message>
+        <source>Download update</source>
+        <translation>업데이트 다운로드</translation>
+    </message>
+    <message>
+        <source>Check for updates</source>
+        <translation>업데이트 확인</translation>
     </message>
 </context>
 <context>

@@ -341,6 +341,27 @@ ApplicationWindow {
                         description: qsTr("Estimate cost from local session logs.")
                         SettingSwitch { key: "showCosts" }
                     }
+                    SettingRow {
+                        id: updateRow
+                        readonly property var info: desktop.updateInfo || ({})
+                        readonly property string updateState: info.state || "idle"
+                        readonly property string currentVer: info.currentVersion || Qt.application.version
+                        visible: window.isWindows
+                        title: qsTr("Updates")
+                        description: updateState === "checking" ? qsTr("Checking for updates…")
+                            : updateState === "available" ? qsTr("Version %1 is available (current %2).").arg(info.latestVersion || "").arg(currentVer)
+                            : updateState === "upToDate" ? qsTr("You're up to date (%1).").arg(currentVer)
+                            : updateState === "error" ? qsTr("Couldn't check for updates.")
+                            : qsTr("Current version: %1").arg(currentVer)
+                        Button {
+                            text: updateRow.updateState === "available" ? qsTr("Download update") : qsTr("Check for updates")
+                            enabled: updateRow.updateState !== "checking"
+                            onClicked: {
+                                if (updateRow.updateState === "available") desktop.openUpdateDownload();
+                                else desktop.checkForUpdates(true);
+                            }
+                        }
+                    }
                 }
 
                 // Providers: active providers with inline status & connection controls at the top,

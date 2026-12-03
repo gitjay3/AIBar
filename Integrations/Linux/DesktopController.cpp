@@ -84,9 +84,23 @@ DesktopController::DesktopController(const QString &cliOverride, QObject *parent
     connect(&m_clock, &QTimer::timeout, this, &DesktopController::changed);
     m_clock.start(30000);
     QTimer::singleShot(0, this, &DesktopController::refresh);
+#ifdef Q_OS_WIN
+    m_updateInfo = {
+        {"state", QStringLiteral("idle")},
+        {"currentVersion", QCoreApplication::applicationVersion()},
+        {"latestVersion", QString()},
+        {"downloadUrl", QString()},
+        {"releaseUrl", QString()},
+        {"isPortable", !QFile::exists(QCoreApplication::applicationDirPath() + QStringLiteral("/unins000.exe"))}
+    };
+    connect(&m_updateTimer, &QTimer::timeout, this, [this] { checkForUpdates(false); });
+    m_updateTimer.start(24 * 60 * 60 * 1000);
+    QTimer::singleShot(15000, this, [this] { checkForUpdates(false); });
+#endif
 }
 
 DesktopController::~DesktopController() {
+    if (m_updateReply) { m_updateReply->disconnect(this); m_updateReply->abort(); m_updateReply->deleteLater(); }
     m_usage.disconnect(this); m_cost.disconnect(this); m_catalog.disconnect(this); m_creds.disconnect(this); m_copilotAuth.disconnect(this);
     stop(m_usage); stop(m_cost); stop(m_catalog); stop(m_creds); stop(m_copilotAuth);
     const auto providers = m_pkceSessions.keys();
@@ -1462,4 +1476,109 @@ bool DesktopController::clearOpenRouterKey() {
     runOpenRouterCli("logout", "signedOut", "signOutFailed",
         {"config", "clear-credential", "--provider", "openrouter", "--api-key", "--format", "json"});
     return true;
+}
+
+namespace {
+QList<int> parseVersionParts(QString raw) {
+    raw = raw.trimmed();
+    if (raw.startsWith(QStringLiteral("windows-v"), Qt::CaseInsensitive)) raw = raw.mid(9);
+    else if (raw.startsWith(QLatin1Char('v'), Qt::CaseInsensitive)) raw = raw.mid(1);
+    QList<int> parts;
+    for (const auto &seg : raw.split(QLatin1Char('.'), Qt::SkipEmptyParts)) {
+        bool ok = false;
+        const int n = seg.toInt(&ok);
+        if (!ok || n < 0) return {};
+        parts.append(n);
+    }
+    return parts;
+}
+
+bool isNewerVersion(const QString &candidate, const QString &current) {
+    const auto a = parseVersionParts(candidate);
+    const auto b = parseVersionParts(current);
+    if (a.isEmpty() || b.isEmpty()) return false;
+    const int len = std::max(a.size(), b.size());
+    for (int i = 0; i < len; ++i) {
+        const int av = i < a.size() ? a[i] : 0;
+        const int bv = i < b.size() ? b[i] : 0;
+        if (av != bv) return av > bv;
+    }
+    return false;
+}
+} // namespace
+
+void DesktopController::checkForUpdates(bool manual) {
+#ifndef Q_OS_WIN
+    Q_UNUSED(manual);
+    return;
+#else
+    if (m_updateReply) return;
+    const QString current = QCoreApplication::applicationVersion();
+    const bool isPortable = !QFile::exists(QCoreApplication::applicationDirPath() + QStringLiteral("/unins000.exe"));
+    if (manual) {
+        m_updateInfo["state"] = QStringLiteral("checking");
+        m_updateInfo["currentVersion"] = current;
+        m_updateInfo["isPortable"] = isPortable;
+        emit updateInfoChanged();
+    }
+    QNetworkRequest request(QUrl(QStringLiteral("https://api.github.com/repos/gitjay3/AIBar/releases/latest")));
+    request.setTransferTimeout(10000);
+    request.setRawHeader("Accept", "application/vnd.github+json");
+    request.setRawHeader("User-Agent", QStringLiteral("AIBar/%1").arg(current).toUtf8());
+    auto *reply = m_network.get(request);
+    m_updateReply = reply;
+    connect(reply, &QNetworkReply::finished, this, [this, reply, manual, current, isPortable] {
+        m_updateReply = nullptr;
+        const auto data = reply->read(256 * 1024);
+        const int httpStatus = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        const bool ok = reply->error() == QNetworkReply::NoError && httpStatus >= 200 && httpStatus < 300;
+        reply->deleteLater();
+        if (!ok) {
+            if (manual) {
+                m_updateInfo["state"] = QStringLiteral("error");
+                emit updateInfoChanged();
+            }
+            return;
+        }
+        const auto obj = QJsonDocument::fromJson(data).object();
+        const QString tag = obj.value("tag_name").toString().trimmed();
+        QString latest = tag;
+        if (latest.startsWith(QStringLiteral("windows-v"), Qt::CaseInsensitive)) latest = latest.mid(9);
+        else if (latest.startsWith(QLatin1Char('v'), Qt::CaseInsensitive)) latest = latest.mid(1);
+        const QString releaseUrl = obj.value("html_url").toString().trimmed();
+        const QString expectedPrefix = QStringLiteral("https://github.com/gitjay3/AIBar/releases/");
+        QString downloadUrl;
+        const QString wantedSuffix = isPortable ? QStringLiteral("-windows-x64.zip") : QStringLiteral("-windows-x64-setup.exe");
+        for (const auto &assetVal : obj.value("assets").toArray()) {
+            const auto asset = assetVal.toObject();
+            const QString name = asset.value("name").toString();
+            const QString url = asset.value("browser_download_url").toString().trimmed();
+            if (name.endsWith(wantedSuffix, Qt::CaseInsensitive) && url.startsWith(expectedPrefix)) {
+                downloadUrl = url;
+                break;
+            }
+        }
+        if (downloadUrl.isEmpty() && releaseUrl.startsWith(expectedPrefix)) downloadUrl = releaseUrl;
+        const bool newer = isNewerVersion(latest, current) && !downloadUrl.isEmpty();
+        m_updateInfo = {
+            {"state", newer ? QStringLiteral("available") : (manual ? QStringLiteral("upToDate") : QStringLiteral("idle"))},
+            {"currentVersion", current},
+            {"latestVersion", latest},
+            {"downloadUrl", downloadUrl},
+            {"releaseUrl", releaseUrl.startsWith(expectedPrefix) ? releaseUrl : QString()},
+            {"isPortable", isPortable}
+        };
+        emit updateInfoChanged();
+    });
+#endif
+}
+
+void DesktopController::openUpdateDownload() {
+#ifdef Q_OS_WIN
+    const QString url = m_updateInfo.value("downloadUrl").toString().trimmed();
+    const QString fallback = m_updateInfo.value("releaseUrl").toString().trimmed();
+    const QString target = !url.isEmpty() ? url : fallback;
+    if (!target.startsWith(QStringLiteral("https://github.com/gitjay3/AIBar/releases/"))) return;
+    QDesktopServices::openUrl(QUrl(target));
+#endif
 }

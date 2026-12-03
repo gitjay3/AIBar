@@ -1,5 +1,8 @@
 #include "DesktopController.h"
 #include "ProviderIconProvider.h"
+#ifdef Q_OS_WIN
+#include "WindowsToast.h"
+#endif
 
 #include <QApplication>
 #include <QColor>
@@ -31,16 +34,28 @@
 #define NOMINMAX
 #include <windows.h>
 #include <dwmapi.h>
+#include <shellapi.h>
 #endif
 #include <algorithm>
 #include <cstdio>
+#include <functional>
 #include <memory>
 #ifndef Q_OS_WIN
 #include <unistd.h>
 #endif
 
 #ifdef Q_OS_WIN
+// WinEvent callbacks are plain function pointers; this forwards foreground changes to the taskbar widget.
+static std::function<void()> g_foregroundChanged;
+static void CALLBACK onForegroundChanged(HWINEVENTHOOK, DWORD, HWND, LONG, LONG, DWORD, DWORD) {
+    if (g_foregroundChanged) g_foregroundChanged();
+}
+#endif
+
+#ifdef Q_OS_WIN
 static constexpr auto kAppBrand = "AIBar";
+// AppUserModelID for toasts and taskbar identity; must match the installer shortcut's AppUserModelID.
+static constexpr auto kToastAppId = L"AIBar.Desktop";
 #else
 static constexpr auto kAppBrand = "CodexBar";
 #endif
@@ -115,6 +130,13 @@ int main(int argc, char **argv) {
         message["settings"] = document.object();
     }
 #ifdef Q_OS_WIN
+    // A plain relaunch while AIBar runs (Start menu, desktop shortcut) opens Settings. With the tray icon hidden this
+    // is the way back in when the taskbar widget cannot be shown. Login autostart passes --background explicitly.
+    if (command == "background" && !parser.isSet("background")) message["command"] = "settings";
+    // This launch holds the user's last input; let the running instance bring its window to the foreground.
+    AllowSetForegroundWindow(ASFW_ANY);
+#endif
+#ifdef Q_OS_WIN
     // RuntimeLocation is the home folder on Windows; keep the lock under %LOCALAPPDATA%, which only this user can
     // write. The IPC endpoint is a named pipe: pipe names are machine-wide, so include the account name.
     const auto runtime = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + "/codexbar-desktop";
@@ -155,6 +177,14 @@ int main(int argc, char **argv) {
 #ifdef Q_OS_WIN
     // Windows 11 look (Qt 6.8+); the Linux build keeps Fusion so tiled desktops render consistently.
     QQuickStyle::setStyle("FluentWinUI3");
+    // Toasts from an unpackaged app need a registered AppUserModelID (display name + icon) set before any window.
+    // The installer's Start menu shortcut carries the same ID (Scripts/windows/installer.iss).
+    {
+        const auto toastIcon = runtime + "/toast-icon.png";
+        if (!QFileInfo::exists(toastIcon)) QIcon(":/icon.svg").pixmap(256, 256).save(toastIcon, "PNG");
+        WindowsToast::registerApp(kToastAppId, QString(kAppBrand).toStdWString(),
+            QDir::toNativeSeparators(toastIcon).toStdWString());
+    }
 #else
     QQuickStyle::setStyle("Fusion");
 #endif
@@ -225,15 +255,38 @@ int main(int argc, char **argv) {
     if (engine.rootObjects().isEmpty()) return 1;
     QSystemTrayIcon tray(QIcon(":/icon.svg"));
     QMenu menu;
+    // Windows: false while the taskbar layout cannot show the widget (vertical or auto-hide), which forces the tray
+    // icon visible; refreshTrayVisibility re-applies it (set once updateTray exists).
+    auto taskbarWidgetUsable = std::make_shared<bool>(true);
+    std::function<void()> refreshTrayVisibility;
 #ifndef Q_OS_WIN // On Windows a left click opens the dropdown, which already shows usage.
     menu.addAction("Quick View", &controller, [&controller] { controller.showWindow("quick-view"); });
     menu.addAction("Usage & Spend…", &controller, [&controller] { controller.showWindow("usage"); });
+#else
+    // Shared by the tray icon and the taskbar widget's right-click menu.
+    auto *showTrayAction = menu.addAction(QString());
+    showTrayAction->setCheckable(true);
+    showTrayAction->setChecked(controller.settings().value("showTray").toBool());
+    QObject::connect(showTrayAction, &QAction::triggered, &controller, [&controller](bool checked) {
+        controller.saveSettings(QVariantMap{{"showTray", checked}});
+    });
+    // Also reverts the check mark when the save is refused (e.g. an invalid linux.json blocks saving).
+    QObject::connect(&controller, &DesktopController::settingsChanged, showTrayAction, [&controller, showTrayAction] {
+        showTrayAction->setChecked(controller.settings().value("showTray").toBool());
+    });
 #endif
     auto *settingsAction = menu.addAction(QString(), &controller, [&controller] { controller.showWindow("settings"); });
     menu.addSeparator();
     auto *refreshAction = menu.addAction(QString(), &controller, [&controller] { controller.refresh(); controller.refreshCosts(); });
     auto *quitAction = menu.addAction(QString(), &app, &QCoreApplication::quit);
-    auto retranslateTray = [settingsAction, refreshAction, quitAction] {
+    auto retranslateTray = [
+#ifdef Q_OS_WIN
+        showTrayAction,
+#endif
+        settingsAction, refreshAction, quitAction] {
+#ifdef Q_OS_WIN
+        showTrayAction->setText(QCoreApplication::translate("Tray", "Show tray icon"));
+#endif
         settingsAction->setText(QCoreApplication::translate("Tray", "Settings…"));
         refreshAction->setText(QCoreApplication::translate("Tray", "Refresh"));
         quitAction->setText(QCoreApplication::translate("Tray", "Quit %1").arg(kAppBrand));
@@ -242,8 +295,24 @@ int main(int argc, char **argv) {
     // Connected after applyLanguage, so the new translator is installed first.
     QObject::connect(&controller, &DesktopController::settingsChanged, &menu, retranslateTray);
     tray.setContextMenu(&menu);
+#ifdef Q_OS_WIN
+    // Windows toasts work with the tray icon hidden; clicking one opens the Quick View. The tray balloon is
+    // only a fallback when WinRT rejects the toast (it needs a visible icon to appear at all).
+    QObject::connect(&controller, &DesktopController::notificationRequested, &tray,
+        [&tray, &controller](const QString &title, const QString &body) {
+            QPointer<DesktopController> target(&controller);
+            const bool shown = WindowsToast::show(kToastAppId, title.toStdWString(), body.toStdWString(), [target] {
+                // Runs on a thread-pool thread; hop to the GUI thread.
+                if (target) QMetaObject::invokeMethod(target.data(), [target] {
+                    if (target) target->showWindow("quick-view");
+                }, Qt::QueuedConnection);
+            });
+            if (!shown && tray.isVisible()) tray.showMessage(title, body, QSystemTrayIcon::Information, 8000);
+        });
+#else
     QObject::connect(&controller, &DesktopController::notificationRequested, &tray,
         [&tray](const QString &title, const QString &body) { tray.showMessage(title, body, QSystemTrayIcon::Information, 8000); });
+#endif
 #ifdef Q_OS_WIN
     // Windows: the Quick View acts as a dropdown anchored to the tray icon, hidden again on focus loss.
     auto *dropdown = qobject_cast<QWindow *>(engine.rootObjects().first()->property("quickView").value<QObject *>());
@@ -305,13 +374,13 @@ int main(int argc, char **argv) {
             sinceAutoHide.start();
         }
     });
+    // Re-anchor in the same event as the resize: deferring it showed the grown window at its old position for a
+    // frame before it jumped back to the tray corner.
     QObject::connect(dropdown, &QWindow::heightChanged, dropdown, [dropdown, placeDropdown] {
-        if (dropdown->isVisible() && !dropdown->property("pinned").toBool())
-            QTimer::singleShot(0, dropdown, placeDropdown);
+        if (dropdown->isVisible() && !dropdown->property("pinned").toBool()) placeDropdown();
     });
     QObject::connect(dropdown, &QWindow::widthChanged, dropdown, [dropdown, placeDropdown] {
-        if (dropdown->isVisible() && !dropdown->property("pinned").toBool())
-            QTimer::singleShot(0, dropdown, placeDropdown);
+        if (dropdown->isVisible() && !dropdown->property("pinned").toBool()) placeDropdown();
     });
     QObject::connect(&tray, &QSystemTrayIcon::activated, &controller,
         [&controller, dropdown, captureDropdownScreen, placeDropdown, &sinceAutoHide](QSystemTrayIcon::ActivationReason reason) {
@@ -325,6 +394,219 @@ int main(int argc, char **argv) {
             controller.showWindow("quick-view");
             placeDropdown();
         });
+
+    // Windows taskbar-docked compact usage widget: sits left of TrayNotifyWnd without stealing focus.
+    auto *taskbarWidget = qobject_cast<QWindow *>(engine.rootObjects().first()->property("taskbarWidget").value<QObject *>());
+    if (taskbarWidget) {
+        auto readTaskbarDark = []() -> bool {
+            DWORD light = 0;
+            DWORD size = sizeof(light);
+            if (RegGetValueW(HKEY_CURRENT_USER,
+                    L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+                    L"SystemUsesLightTheme", RRF_RT_REG_DWORD, nullptr, &light, &size) == ERROR_SUCCESS) {
+                return light == 0;
+            }
+            return true;
+        };
+        // No-activate and tool-window styles come from the QML flags (Qt.WindowDoesNotAcceptFocus maps to
+        // WS_EX_NOACTIVATE, Qt.Tool to WS_EX_TOOLWINDOW), applied when the native window is created.
+        auto isFullscreenOnMonitor = [](HMONITOR mon, HWND tray, HWND selfHwnd) -> bool {
+            // QUNS_BUSY is not trusted: it can stay set for minutes with only the desktop or a console in front,
+            // and fires for maximized windows on a secondary monitor without a taskbar. The geometry check
+            // below decides that case; exclusive D3D fullscreen and presentation mode remain authoritative.
+            QUERY_USER_NOTIFICATION_STATE state = QUNS_ACCEPTS_NOTIFICATIONS;
+            if (SUCCEEDED(SHQueryUserNotificationState(&state)) &&
+                (state == QUNS_RUNNING_D3D_FULL_SCREEN || state == QUNS_PRESENTATION_MODE)) {
+                return true;
+            }
+            HWND fg = GetForegroundWindow();
+            if (!fg || fg == tray || fg == selfHwnd) return false;
+            wchar_t cls[64]{};
+            GetClassNameW(fg, cls, 64);
+            // Shell flyouts (hidden-icons overflow, Start, Search, Quick Settings) are hosted in monitor-sized
+            // transparent windows; treating them as fullscreen apps hid the widget and made it flicker.
+            for (const wchar_t *shell : {L"Progman", L"WorkerW", L"Shell_TrayWnd", L"Shell_SecondaryTrayWnd",
+                     L"XamlExplorerHostIslandWindow", L"TopLevelWindowForOverflowXamlIsland",
+                     L"NotifyIconOverflowWindow", L"Windows.UI.Core.CoreWindow"})
+                if (wcscmp(cls, shell) == 0) return false;
+            if (MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST) != mon) return false;
+            MONITORINFO mi{}; mi.cbSize = sizeof(mi);
+            RECT fgRect{};
+            if (!GetMonitorInfoW(mon, &mi) || !GetWindowRect(fg, &fgRect)) return false;
+            if (fgRect.left > mi.rcMonitor.left || fgRect.top > mi.rcMonitor.top ||
+                fgRect.right < mi.rcMonitor.right || fgRect.bottom < mi.rcMonitor.bottom) return false;
+            // Monitor-sized, but possibly a shell surface that leaves the taskbar on top: Explorer itself, or the
+            // Start/Search/Widgets/touch-keyboard hosts, which can stay foreground after they are dismissed.
+            DWORD fgPid = 0, trayPid = 0;
+            GetWindowThreadProcessId(fg, &fgPid);
+            GetWindowThreadProcessId(tray, &trayPid);
+            if (!fgPid || fgPid == trayPid) return false;
+            if (HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, fgPid)) {
+                wchar_t path[MAX_PATH]{};
+                DWORD length = MAX_PATH;
+                const bool named = QueryFullProcessImageNameW(process, 0, path, &length);
+                CloseHandle(process);
+                if (named) {
+                    const auto exe = QFileInfo(QString::fromWCharArray(path, int(length))).fileName().toLower();
+                    if (QStringList{"startmenuexperiencehost.exe", "searchhost.exe", "searchapp.exe",
+                            "shellexperiencehost.exe", "shellhost.exe", "textinputhost.exe",
+                            "microsoftstartfeedprovider.exe", "widgets.exe"}.contains(exe))
+                        return false;
+                }
+            }
+            return true;
+        };
+        auto taskbarState = std::make_shared<QPair<QPoint, int>>(QPoint(-99999, -99999), 0);
+        auto syncTaskbarWidget = [&, taskbarWidget, readTaskbarDark, isFullscreenOnMonitor, taskbarState] {
+            // The widget is always on in the Windows app (--no-tray aside); the tray icon is what is optional.
+            if (noTray) {
+                if (taskbarWidget->isVisible()) taskbarWidget->hide();
+                return;
+            }
+            HWND trayHwnd = FindWindowW(L"Shell_TrayWnd", nullptr);
+            if (!trayHwnd || !IsWindowVisible(trayHwnd)) {
+                if (taskbarWidget->isVisible()) taskbarWidget->hide();
+                return;
+            }
+            RECT trayRect{};
+            if (!GetWindowRect(trayHwnd, &trayRect)) return;
+            HMONITOR mon = MonitorFromWindow(trayHwnd, MONITOR_DEFAULTTONEAREST);
+            MONITORINFO mi{}; mi.cbSize = sizeof(mi);
+            if (!GetMonitorInfoW(mon, &mi)) return;
+            // Detect auto-hidden taskbar slid off-screen or vertical taskbar (unsupported layout).
+            const int trayW = trayRect.right - trayRect.left;
+            const int trayH = trayRect.bottom - trayRect.top;
+            const bool horizontal = trayW > trayH;
+            const bool onScreen = trayRect.bottom > mi.rcMonitor.top + 16 && trayRect.top < mi.rcMonitor.bottom - 16;
+            // A vertical or auto-hiding taskbar cannot host the widget for good (unlike a passing fullscreen app or a
+            // hover-revealed taskbar), so the tray icon comes back even if the user hid it.
+            APPBARDATA appBar{}; appBar.cbSize = sizeof(appBar);
+            const bool autoHide = (SHAppBarMessage(ABM_GETSTATE, &appBar) & ABS_AUTOHIDE) != 0;
+            const bool usable = horizontal && !autoHide;
+            if (*taskbarWidgetUsable != usable) {
+                *taskbarWidgetUsable = usable;
+                if (refreshTrayVisibility) refreshTrayVisibility();
+            }
+            HWND widgetHwnd = reinterpret_cast<HWND>(taskbarWidget->winId());
+            if (!horizontal || !onScreen || isFullscreenOnMonitor(mon, trayHwnd, widgetHwnd)) {
+                if (taskbarWidget->isVisible()) taskbarWidget->hide();
+                return;
+            }
+            if ((taskbarState->second++ % 6) == 0) {
+                // Every ~3 s: the "Animation effects" switch can change while AIBar runs.
+                controller.refreshMotionPreference();
+                const bool dark = readTaskbarDark();
+                if (taskbarWidget->property("taskbarDark").toBool() != dark)
+                    taskbarWidget->setProperty("taskbarDark", dark);
+            }
+            const UINT dpi = GetDpiForWindow(trayHwnd);
+            const double dpr = dpi > 0 ? dpi / 96.0 : 1.0;
+            const int targetLogicalH = std::clamp(qRound(trayH / dpr) - 10, 28, 38);
+            if (taskbarWidget->property("barHeight").toInt() != targetLogicalH)
+                taskbarWidget->setProperty("barHeight", targetLogicalH);
+            const int wPx = qRound(taskbarWidget->width() * dpr);
+            const int hPx = qRound(taskbarWidget->height() * dpr);
+            const int gapPx = qRound(6 * dpr);
+            HWND notifyHwnd = FindWindowExW(trayHwnd, nullptr, L"TrayNotifyWnd", nullptr);
+            RECT notifyRect{};
+            int xPx = trayRect.right - wPx - qRound(200 * dpr);
+            if (notifyHwnd && GetWindowRect(notifyHwnd, &notifyRect) && notifyRect.left > trayRect.left)
+                xPx = notifyRect.left - wPx - gapPx;
+            // Other taskbar widgets (TrafficMonitor and its forks) embed themselves as children of
+            // Shell_TrayWnd at this same spot; step left past any non-Explorer child we would cover.
+            DWORD explorerPid = 0;
+            GetWindowThreadProcessId(trayHwnd, &explorerPid);
+            const DWORD selfPid = GetCurrentProcessId();
+            for (int pass = 0; pass < 4; ++pass) {
+                bool moved = false;
+                for (HWND child = GetWindow(trayHwnd, GW_CHILD); child; child = GetWindow(child, GW_HWNDNEXT)) {
+                    DWORD childPid = 0;
+                    GetWindowThreadProcessId(child, &childPid);
+                    RECT childRect{};
+                    if (!childPid || childPid == explorerPid || childPid == selfPid || !IsWindowVisible(child) ||
+                        !GetWindowRect(child, &childRect) || childRect.right <= childRect.left) continue;
+                    if (childRect.right > xPx && childRect.left < xPx + wPx) {
+                        xPx = childRect.left - wPx - gapPx;
+                        moved = true;
+                    }
+                }
+                if (!moved) break;
+            }
+            xPx = std::max<int>(trayRect.left + qRound(8 * dpr), xPx);
+            const int yPx = trayRect.top + (trayH - hPx) / 2;
+            const bool wasVisible = taskbarWidget->isVisible();
+            if (!wasVisible) {
+                taskbarWidget->show();
+                widgetHwnd = reinterpret_cast<HWND>(taskbarWidget->winId());
+            }
+            // Only re-raise above Shell_TrayWnd if the taskbar jumped above us or coordinates changed.
+            bool trayAboveUs = !wasVisible;
+            if (!trayAboveUs && widgetHwnd) {
+                HWND cursor = GetWindow(widgetHwnd, GW_HWNDPREV);
+                for (int steps = 0; cursor && steps < 32; ++steps, cursor = GetWindow(cursor, GW_HWNDPREV)) {
+                    if (cursor == trayHwnd) { trayAboveUs = true; break; }
+                }
+            }
+            const QPoint nextPos(xPx, yPx);
+            if (widgetHwnd && (trayAboveUs || nextPos != taskbarState->first)) {
+                SetWindowPos(widgetHwnd, HWND_TOPMOST, xPx, yPx, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+                taskbarState->first = nextPos;
+            }
+        };
+        QObject::connect(&controller, &DesktopController::quickViewToggleRequested, dropdown,
+            [&controller, dropdown, taskbarWidget, captureDropdownScreen, placeDropdown, &sinceAutoHide] {
+                const int clickedIdx = taskbarWidget->property("selectedIndex").toInt();
+                const int currentIdx = dropdown->property("selectedIndex").toInt();
+                if (dropdown->isVisible()) {
+                    if (clickedIdx != currentIdx) {
+                        dropdown->setProperty("selectedIndex", clickedIdx);
+                        dropdown->raise();
+                        dropdown->requestActivate();
+                        return;
+                    }
+                    dropdown->hide();
+                    return;
+                }
+                if (sinceAutoHide.isValid() && sinceAutoHide.elapsed() < 300 && clickedIdx == currentIdx) {
+                    return;
+                }
+                dropdown->setProperty("selectedIndex", clickedIdx);
+                captureDropdownScreen();
+                controller.showWindow("quick-view");
+                placeDropdown();
+            });
+        QObject::connect(&controller, &DesktopController::trayMenuRequested, &menu, [&menu] {
+            // The widget never activates, so this process is not foreground, and only the foreground thread
+            // can capture the mouse: a click elsewhere would not dismiss the menu. As Qt's own tray menu does
+            // (SetForegroundWindow before TrackPopupMenu), take the foreground before the popup grabs the
+            // mouse. The right-click that got us here is this process's last input, which permits it.
+            if (HWND menuHwnd = reinterpret_cast<HWND>(menu.winId())) SetForegroundWindow(menuHwnd);
+            menu.popup(QCursor::pos());
+        });
+        QObject::connect(&app, &QGuiApplication::applicationStateChanged, &menu, [&menu](Qt::ApplicationState state) {
+            if (state != Qt::ApplicationActive && menu.isVisible()) menu.close();
+        });
+        auto *taskbarTimer = new QTimer(taskbarWidget);
+        QObject::connect(taskbarTimer, &QTimer::timeout, taskbarWidget, syncTaskbarWidget);
+        QObject::connect(&controller, &DesktopController::settingsChanged, taskbarWidget, syncTaskbarWidget);
+        QObject::connect(taskbarWidget, &QWindow::widthChanged, taskbarWidget, syncTaskbarWidget);
+        QObject::connect(taskbarWidget, &QWindow::heightChanged, taskbarWidget, syncTaskbarWidget);
+        taskbarTimer->start(500);
+        QTimer::singleShot(150, taskbarWidget, syncTaskbarWidget);
+        // Clicking the taskbar (e.g. the hidden-icons chevron) raises Shell_TrayWnd above the widget. Waiting for
+        // the 500 ms poll left it covered for a moment, so re-sync as soon as the foreground window changes,
+        // and once more after Explorer finishes its own z-order update.
+        g_foregroundChanged = [taskbarWidget, syncTaskbarWidget] {
+            QTimer::singleShot(0, taskbarWidget, syncTaskbarWidget);
+            QTimer::singleShot(80, taskbarWidget, syncTaskbarWidget);
+        };
+        HWINEVENTHOOK foregroundHook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr,
+            onForegroundChanged, 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+        QObject::connect(&app, &QCoreApplication::aboutToQuit, [foregroundHook] {
+            if (foregroundHook) UnhookWinEvent(foregroundHook);
+            g_foregroundChanged = nullptr;
+        });
+    }
 #else
     QObject::connect(&tray, &QSystemTrayIcon::activated, &controller, [&controller](QSystemTrayIcon::ActivationReason reason) {
         if (reason == QSystemTrayIcon::Trigger || reason == QSystemTrayIcon::DoubleClick)
@@ -332,7 +614,11 @@ int main(int argc, char **argv) {
     });
 #endif
     auto updateTray = [&] {
+#ifdef Q_OS_WIN
+        tray.setVisible(!noTray && (controller.settings().value("showTray").toBool() || !*taskbarWidgetUsable));
+#else
         tray.setVisible(!noTray && controller.settings().value("showTray").toBool());
+#endif
         const bool used = controller.settings().value("quotaDisplay") == "used";
         tray.setToolTip(QString("%1 · ").arg(kAppBrand) + (controller.summary().isEmpty()
                 ? QCoreApplication::translate("Tray", "Usage unavailable") : controller.summary()) +
@@ -357,6 +643,7 @@ int main(int argc, char **argv) {
         }
         painter.end(); tray.setIcon(QIcon(pixmap));
     };
+    refreshTrayVisibility = updateTray;
     QObject::connect(&controller, &DesktopController::changed, &tray, updateTray);
     QObject::connect(&controller, &DesktopController::settingsChanged, &tray, updateTray);
     updateTray();

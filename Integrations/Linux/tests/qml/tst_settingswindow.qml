@@ -150,6 +150,16 @@ TestCase {
         compare(view.pane, 4);
     }
 
+    function scrollToProviderControl(control) {
+        var viewport = control.parent;
+        while (viewport && !(viewport instanceof Flickable))
+            viewport = viewport.parent;
+        verify(viewport);
+        tryVerify(function() { return viewport.height > 0 && control.height > 0; });
+        var center = control.mapToItem(viewport.contentItem, 0, control.height / 2).y;
+        viewport.contentY = Math.max(0, Math.min(center - viewport.height / 2, viewport.contentHeight - viewport.height));
+    }
+
     function test_providerSwitchesPersist() {
         var view = createTemporaryObject(settingsComponent, testCase, {visible: true, pane: 1});
         verify(view);
@@ -158,6 +168,7 @@ TestCase {
         verify(codex && claude);
         verify(codex.checked && !codex.enabled);
         verify(!claude.checked && claude.enabled);
+        scrollToProviderControl(claude);
         mouseClick(claude);
         compare(desktop.settings.provider, "custom");
         compare(desktop.settings.providerOrder, ["codex", "claude"]);
@@ -165,6 +176,7 @@ TestCase {
         codex = providerSwitch(view.contentItem, "codex");
         claude = providerSwitch(view.contentItem, "claude");
         verify(codex.checked && codex.enabled && claude.checked && claude.enabled);
+        scrollToProviderControl(codex);
         waitForRendering(view.contentItem);
         mouseClick(codex);
         compare(desktop.settings.provider, "claude");
@@ -182,6 +194,7 @@ TestCase {
         verify(view);
         var claude = providerSwitch(view.contentItem, "claude");
         verify(claude);
+        scrollToProviderControl(claude);
         mousePress(claude);
         verify(claude.pressed);
         desktop.providers = desktop.providers.concat({provider: "gemini", displayName: "Gemini"});
@@ -283,7 +296,7 @@ TestCase {
     }
 
     function test_oauthProvidersSortBeforeOtherInactiveProviders() {
-        var view = createTemporaryObject(settingsComponent, testCase, {visible: true, pane: 1});
+        var view = createTemporaryObject(settingsComponent, testCase, {visible: true, pane: 1, includeAdvancedProviders: true});
         verify(view);
         compare(view.availableProviderRows[0].provider, "claude");
         compare(view.availableProviderRows[1].provider, "copilot");
@@ -292,7 +305,7 @@ TestCase {
     }
 
     function test_providerSearchFiltersInactiveProviders() {
-        var view = createTemporaryObject(settingsComponent, testCase, {visible: true, pane: 1});
+        var view = createTemporaryObject(settingsComponent, testCase, {visible: true, pane: 1, includeAdvancedProviders: true});
         verify(view);
         verify(providerRow(view.contentItem, "claude"));
         verify(providerRow(view.contentItem, "openai"));
@@ -300,6 +313,57 @@ TestCase {
         tryVerify(function() {
             return providerRow(view.contentItem, "claude") === null && providerRow(view.contentItem, "openai") !== null;
         });
+    }
+
+    function test_windowsAdvancedFilterKeepsExistingProvidersManageable() {
+        if (Qt.platform.os !== "windows") skip("Windows provider list");
+        desktop.providers = desktop.providers.concat([
+            {provider: "antigravity", displayName: "Antigravity", sourceModes: ["auto", "cli"]},
+            {provider: "jetbrains", displayName: "JetBrains AI", sourceModes: ["auto", "cli"]},
+            {provider: "coderabbit", displayName: "CodeRabbit", sourceModes: ["auto", "cli"]},
+            {provider: "poe", displayName: "Poe", supportsApiKey: true, sourceModes: ["auto", "api"]},
+            {provider: "deepseek", displayName: "DeepSeek", sourceModes: ["auto", "api"]},
+            {provider: "kiro", displayName: "Kiro", sourceModes: ["auto", "cli"]},
+            {provider: "vertexai", displayName: "Vertex AI", sourceModes: ["auto", "oauth"]},
+            {provider: "codebuff", displayName: "Codebuff", supportsApiKey: true, sourceModes: ["api"]},
+            {provider: "azureopenai", displayName: "Azure OpenAI", supportsApiKey: true, sourceModes: ["api"]},
+            {provider: "manus", displayName: "Manus", sourceModes: ["auto", "web"]}
+        ]);
+        desktop.settings = Object.assign({}, desktop.settings, {provider: "custom", providerOrder: ["codex", "kiro"]});
+        var view = createTemporaryObject(settingsComponent, testCase, {visible: true, pane: 1});
+        verify(view);
+        var standard = ["claude", "copilot", "openrouter", "antigravity", "jetbrains", "coderabbit"];
+        compare(view.availableProviderRows.map(function(row) { return row.provider; }), standard);
+        verify(providerRow(view.contentItem, "kiro"));
+        var toggle = findChild(view.contentItem, "includeAdvancedProvidersCheckBox");
+        verify(toggle && toggle.visible && !toggle.checked);
+        toggle.click();
+        tryCompare(toggle, "checked", true);
+        var withAdvanced = view.availableProviderRows.map(function(row) { return row.provider; });
+        compare(withAdvanced.slice(0, standard.length), standard);
+        compare(withAdvanced.slice(standard.length).sort(), ["deepseek", "openai", "poe"]);
+        view.providerSearch = "deepseek";
+        compare(view.availableProviderRows.map(function(row) { return row.provider; }), ["deepseek"]);
+        view.providerSearch = "openai";
+        compare(view.availableProviderRows.map(function(row) { return row.provider; }), ["openai"]);
+        view.setProviderEnabled("kiro", false);
+        view.providerSearch = "kiro";
+        compare(view.availableProviderRows.length, 0);
+    }
+
+    function test_windowsGeminiCanAddAntigravity() {
+        if (Qt.platform.os !== "windows") skip("Windows Gemini setup");
+        desktop.settings = Object.assign({}, desktop.settings, {provider: "gemini"});
+        var view = createTemporaryObject(settingsComponent, testCase, {visible: true, pane: 1});
+        verify(view);
+        var gemini = providerRow(view.contentItem, "gemini");
+        verify(gemini);
+        verify(buttonByText(gemini, "Install Gemini CLI…"));
+        var add = buttonByText(gemini, "Add Antigravity");
+        verify(add);
+        add.clicked();
+        compare(desktop.settings.providerOrder, ["gemini", "antigravity"]);
+        verify(!buttonByText(gemini, "Add Antigravity"));
     }
 
     function test_lastShownProviderExplainsWhyItIsLocked() {

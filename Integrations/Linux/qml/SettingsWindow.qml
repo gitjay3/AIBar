@@ -23,6 +23,11 @@ ApplicationWindow {
     readonly property color okColor: "#2ea043"
     readonly property color errorColor: "#d9534f"
     property string providerSearch: ""
+    property bool includeAdvancedProviders: false
+    // Default Windows choices can start setup here or reuse a provider app or CLI session.
+    readonly property var standardWindowsProviders: [
+        "codex", "claude", "copilot", "openrouter", "antigravity", "jetbrains", "coderabbit"
+    ]
 
     function save(changes) { desktop.saveSettings(changes); }
 
@@ -54,28 +59,28 @@ ApplicationWindow {
     }
     // Enabled providers first, in display order.
     readonly property var enabledProviderRows: enabledProviders.map(function(id) { return providerMeta(id); })
-    function supportedOnCurrentPlatform(p) {
+    function canAddProvider(p) {
         if (!window.isWindows) return true;
         var id = p.provider;
-        if (id === "cursor" || id === "windsurf" || id === "augment" || id === "zed") return false;
+        if (standardWindowsProviders.indexOf(id) >= 0) return true;
+        if (!includeAdvancedProviders) return false;
+        if (["cursor", "windsurf", "augment", "zed", "kiro", "vertexai", "codebuff", "azureopenai"].indexOf(id) >= 0)
+            return false;
         var modes = p.sourceModes || [];
-        if (modes.length > 0 && !p.supportsApiKey && !isBrowserOAuth(id)) {
-            var hasNonWeb = modes.some(function(m) { return m !== "auto" && m !== "web"; });
-            if (!hasNonWeb) return false;
-        }
-        return true;
+        return modes.length === 0 || p.supportsApiKey || modes.some(function(m) { return m !== "auto" && m !== "web"; });
     }
     // Inactive providers filtered by the search query, with OAuth/sign-in providers surfaced first.
     readonly property var availableProviderRows: {
         var query = providerSearch.trim().toLowerCase();
         var filtered = (desktop.providers || []).filter(function(p) {
             if (enabledProviders.indexOf(p.provider) >= 0) return false;
-            if (!supportedOnCurrentPlatform(p)) return false;
+            if (!canAddProvider(p)) return false;
             if (!query) return true;
             return p.provider.toLowerCase().indexOf(query) >= 0 ||
                 String(p.displayName || "").toLowerCase().indexOf(query) >= 0;
         });
-        var priority = {codex: 0, claude: 1, copilot: 2, openrouter: 3, antigravity: 4, gemini: 5, jetbrains: 6};
+        var priority = {codex: 0, claude: 1, copilot: 2, openrouter: 3, antigravity: 4,
+            gemini: window.isWindows ? 99 : 5, jetbrains: 6, coderabbit: window.isWindows ? 7 : 99};
         return filtered.slice().sort(function(a, b) {
             var pa = priority[a.provider] !== undefined ? priority[a.provider] : 99;
             var pb = priority[b.provider] !== undefined ? priority[b.provider] : 99;
@@ -402,7 +407,7 @@ ApplicationWindow {
                                     Layout.fillWidth: true
                                     spacing: 10
                                     Image {
-                                        source: "image://provider-icon/" + activeRow.providerId + "?color=" + palette.windowText.toString().slice(1)
+                                        source: "image://provider-icon/" + activeRow.providerId + "?brand=1&color=" + palette.windowText.toString().slice(1)
                                         visible: status === Image.Ready
                                         sourceSize: Qt.size(40, 40)
                                         Layout.preferredWidth: 20; Layout.preferredHeight: 20
@@ -492,12 +497,25 @@ ApplicationWindow {
                                 }
 
                                 // OAuth / CLI sign-in and install controls (no manual paste inputs)
+                                Label {
+                                    visible: window.isWindows && activeRow.providerId === "gemini"
+                                    text: qsTr("For personal Google accounts, use Antigravity. Gemini CLI is for eligible organization accounts.")
+                                    color: window.secondaryText
+                                    wrapMode: Text.Wrap
+                                    Layout.fillWidth: true
+                                }
                                 Flow {
                                     visible: activeRow.hasSignIn ||
                                         (activeRow.providerId === "antigravity" && activeRow.conn.state !== "ok") ||
                                         activeRow.providerId === "gemini"
                                     Layout.fillWidth: true
                                     spacing: 8
+                                    Button {
+                                        visible: window.isWindows && activeRow.providerId === "gemini" &&
+                                            window.enabledProviders.indexOf("antigravity") < 0
+                                        text: qsTr("Add Antigravity")
+                                        onClicked: window.setProviderEnabled("antigravity", true)
+                                    }
                                     Button {
                                         visible: activeRow.hasSignIn
                                         text: window.signInButtonLabel(activeRow.providerId)
@@ -641,6 +659,14 @@ ApplicationWindow {
                             }
                         }
                     }
+                    CheckBox {
+                        objectName: "includeAdvancedProvidersCheckBox"
+                        visible: window.isWindows
+                        Layout.leftMargin: 16
+                        text: qsTr("Show more providers")
+                        checked: window.includeAdvancedProviders
+                        onToggled: window.includeAdvancedProviders = checked
+                    }
                     ProviderListModel {
                         id: availableProviderModel
                         rows: window.availableProviderRows
@@ -655,7 +681,7 @@ ApplicationWindow {
                             readonly property string tags: window.authSummary(meta)
                             title: displayName
                             description: tags !== "" ? qsTr("Hidden") + " · " + tags : qsTr("Hidden")
-                            icon: "image://provider-icon/" + providerId + "?color=" + palette.windowText.toString().slice(1)
+                            icon: "image://provider-icon/" + providerId + "?brand=1&color=" + palette.windowText.toString().slice(1)
                             Switch {
                                 checked: false
                                 onToggled: window.setProviderEnabled(availableRow.providerId, true)
@@ -670,7 +696,7 @@ ApplicationWindow {
                             anchors.centerIn: parent
                             text: window.providerSearch.trim() !== ""
                                 ? qsTr("No matching providers.")
-                                : qsTr("All providers are enabled.")
+                                : window.isWindows ? qsTr("No more providers to add.") : qsTr("All providers are enabled.")
                             color: window.secondaryText
                             font.pixelSize: 12
                         }
@@ -744,6 +770,12 @@ ApplicationWindow {
                             current: window.s.trayStyle
                             onPicked: value => window.save({trayStyle: value})
                         }
+                    }
+                    SettingRow {
+                        visible: window.isWindows
+                        title: qsTr("Show tray icon")
+                        description: qsTr("The taskbar widget is always shown; scroll on it to switch providers. The tray icon returns automatically when the taskbar is vertical or auto-hides.")
+                        SettingSwitch { key: "showTray" }
                     }
                     SettingRow {
                         visible: !window.isWindows

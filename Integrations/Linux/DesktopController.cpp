@@ -36,6 +36,9 @@
 #ifndef Q_OS_WIN
 #include <csignal>
 #include <unistd.h>
+#else
+#define NOMINMAX
+#include <windows.h>
 #endif
 
 namespace {
@@ -72,6 +75,7 @@ DesktopController::DesktopController(const QString &cliOverride, QObject *parent
     m_usageModel = module(m_engine, ":/Shared/Usage.js", "rows:rows, costs:costs, command:command, summary:summary, barSegments:barSegments, resetText:resetText");
     m_noticeModel = module(m_engine, ":/Shared/Notifications.js", "transition:transition, summary:summary");
     m_noticeState = m_engine.newObject();
+    refreshMotionPreference();
     loadSettings(cliOverride);
     loadProviders();
     loadSavedCredentials();
@@ -169,6 +173,12 @@ bool DesktopController::validate(QVariantMap &values) {
         !QStringList{"meters", "icon"}.contains(values.value("trayStyle").toString())) {
         m_configError = tr("Unsupported display preference."); return false;
     }
+    // Last provider shown by the Windows taskbar widget; empty means the first active provider.
+    const auto taskbarProvider = values.value("taskbarProvider").toString();
+    if (!taskbarProvider.isEmpty() && !QRegularExpression("^[a-z0-9-]{1,80}$").match(taskbarProvider).hasMatch()) {
+        m_configError = tr("Unsupported display preference."); return false;
+    }
+    values["taskbarProvider"] = taskbarProvider;
     for (const auto &key : {"allAccounts", "showIdentity", "showCosts", "showStatus", "notifications", "showTray", "compactQuickView", "refreshOnOpen", "showPace", "showBarDetail", "showScopedCaps", "warningColors", "followOmarchyTheme"})
         values[key] = values.value(key).toBool();
     return true;
@@ -180,7 +190,7 @@ void DesktopController::loadSettings(const QString &cliOverride) {
         {"showIdentity", false}, {"showCosts", true}, {"showStatus", true}, {"notifications", false}, {"showTray", true}, {"compactQuickView", false}, {"refreshOnOpen", false}, {"providerOrder", QStringList{}},
         {"quotaDisplay", "remaining"}, {"resetDisplay", "countdown"}, {"showPace", false},
         {"showBarDetail", false}, {"showScopedCaps", false}, {"barProviders", 2},
-        {"warningColors", true}, {"trayStyle", "meters"}, {"followOmarchyTheme", false}, {"language", "system"}};
+        {"warningColors", true}, {"trayStyle", "meters"}, {"taskbarProvider", QString()}, {"followOmarchyTheme", false}, {"language", "system"}};
     m_configPath = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/codexbar/linux.json";
     QFile file(m_configPath);
     QVariantMap candidate = m_settings;
@@ -231,6 +241,43 @@ QString DesktopController::cliExecutable() const {
     return configured;
 }
 
+// Windows Settings > Accessibility > Visual effects > "Animation effects". QML turns transitions into instant
+// changes when it is off. Qt has no API for it; main.cpp re-reads it every few seconds with the taskbar theme.
+void DesktopController::refreshMotionPreference() {
+    bool reduce = false;
+#ifdef Q_OS_WIN
+    BOOL animate = TRUE;
+    if (SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animate, 0)) reduce = !animate;
+#endif
+    if (reduce == m_reduceMotion) return;
+    m_reduceMotion = reduce;
+    emit motionChanged();
+}
+
+bool DesktopController::writeSettingsFile(const QVariantMap &values) {
+    QDir().mkpath(QFileInfo(m_configPath).absolutePath());
+    QSaveFile file(m_configPath);
+    if (!file.open(QIODevice::WriteOnly)) { m_configError = tr("Cannot write application settings."); return false; }
+    file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+    const auto encoded = QJsonDocument::fromVariant(values).toJson(QJsonDocument::Indented);
+    if (file.write(encoded) != encoded.size() || !file.commit()) {
+        m_configError = tr("Cannot save application settings."); return false;
+    }
+    return true;
+}
+
+// The taskbar widget remembers the provider last scrolled to. Unlike saveSettings this is a view preference:
+// it must not reset notification state, restart the poll timer, or emit settingsChanged on every scroll.
+void DesktopController::rememberTaskbarProvider(const QString &provider) {
+    if (m_configBlocked || m_settings.value("taskbarProvider").toString() == provider) return;
+    QVariantMap next = m_settings;
+    next["taskbarProvider"] = provider;
+    // Best effort: keep whatever error the settings window is already showing.
+    const auto previousError = m_configError;
+    if (validate(next) && writeSettingsFile(next)) m_settings = next;
+    m_configError = previousError;
+}
+
 bool DesktopController::saveSettings(const QVariantMap &changes) {
     if (m_configBlocked) { emit settingsChanged(); return false; }
     QVariantMap next = m_settings;
@@ -239,14 +286,7 @@ bool DesktopController::saveSettings(const QVariantMap &changes) {
         next[it.key()] = it.value();
     }
     if (!validate(next)) { emit settingsChanged(); return false; }
-    QDir().mkpath(QFileInfo(m_configPath).absolutePath());
-    QSaveFile file(m_configPath);
-    if (!file.open(QIODevice::WriteOnly)) { m_configError = tr("Cannot write application settings."); emit settingsChanged(); return false; }
-    file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
-    const auto encoded = QJsonDocument::fromVariant(next).toJson(QJsonDocument::Indented);
-    if (file.write(encoded) != encoded.size() || !file.commit()) {
-        m_configError = tr("Cannot save application settings."); emit settingsChanged(); return false;
-    }
+    if (!writeSettingsFile(next)) { emit settingsChanged(); return false; }
     const bool cliChanged = next.value("executable") != m_settings.value("executable");
     bool queryChanged = false;
     for (const auto &key : {"provider", "providerOrder", "source", "executable", "accountIndex", "allAccounts", "showIdentity", "showStatus", "showCosts"})

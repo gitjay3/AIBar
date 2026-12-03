@@ -89,10 +89,12 @@ The repository's default branch is `windows-port`, so the dispatch button exists
   provider is signed in or has saved credentials. Antigravity (`agy` CLI) and Gemini (`gemini` CLI) provide one-click
   terminal install and terminal sign-in buttons directly in Settings. Live status and feedback appear in each enabled
   provider card.
-- Windows provider support: `antigravity` (`agy` CLI + PowerShell process scan + `netstat` port detection), `jetbrains`
-  (`%APPDATA%` / `%LOCALAPPDATA%`), and `gemini` (`curl.exe`) run natively on Windows. Pure macOS-only providers
-  (browser-cookie-only and macOS-app-only probes such as Cursor, Windsurf, Augment, and Zed) are hidden from
-  **Add providers** on Windows.
+- **Add providers** starts with Codex, Claude, Copilot, OpenRouter, Antigravity, JetBrains AI, and CodeRabbit.
+  **Show more providers** displays additional integrations, including some that require manual setup.
+  Providers with unsupported usage paths or retired services stay out of
+  new additions. Already enabled providers remain manageable in Settings. See the [provider audit](windows-provider-retention-audit.md).
+- Antigravity (`agy`) tracks personal Google account usage on Windows. Gemini CLI setup is available for eligible
+  organization accounts. The Gemini card offers a shortcut to add Antigravity for personal accounts.
 - The default CLI setting resolves to the `aibar-cli.exe` next to the tray app (and falls back to `codexbar.exe` for legacy configs).
 - IPC: a named pipe `codexbar-desktop-<user name>`; the instance lock lives under `%LOCALAPPDATA%\codexbar-desktop`.
 - The CLI puts itself in a kill-on-close job object, so provider CLIs it starts end with it, including when the

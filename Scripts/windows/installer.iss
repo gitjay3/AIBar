@@ -63,12 +63,20 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\AIBar"; Filename: "{app}\AIBar.exe"
-Name: "{autodesktop}\AIBar"; Filename: "{app}\AIBar.exe"; Tasks: desktopicon
+; AppUserModelID must match kToastAppId in Integrations/Linux/main.cpp: Windows ties toasts and taskbar
+; identity to it. The app also registers the ID under HKCU itself, so the portable zip gets toasts too.
+Name: "{autoprograms}\AIBar"; Filename: "{app}\AIBar.exe"; AppUserModelID: "AIBar.Desktop"
+Name: "{autodesktop}\AIBar"; Filename: "{app}\AIBar.exe"; AppUserModelID: "AIBar.Desktop"; Tasks: desktopicon
+
+[UninstallDelete]
+; Toast icon written by AIBar.exe at startup (its AppUserModelId registry key is removed below).
+Type: files; Name: "{localappdata}\codexbar-desktop\toast-icon.png"
 
 [Registry]
 ; Matches DesktopController::setLaunchAtLogin() so Settings reflects this choice.
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "AIBar"; ValueData: """{app}\AIBar.exe"" --background"; Flags: uninsdeletevalue; Tasks: autostart
+; Toast registration (AIBar.exe rewrites it at every start); removed on uninstall.
+Root: HKCU; Subkey: "Software\Classes\AppUserModelId\AIBar.Desktop"; Flags: uninsdeletekey
 
 [Run]
 Filename: "{app}\AIBar.exe"; Parameters: "--settings"; Description: "{cm:LaunchProgram,AIBar}"; Flags: nowait postinstall skipifsilent

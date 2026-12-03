@@ -23,7 +23,7 @@ Please include:
 
 ## Verifying Official Releases / 공식 릴리스 검증
 
-All official Windows releases are built on GitHub Actions from pinned action commits and include GitHub Artifact Attestations (`actions/attest`) and `SHA256SUMS.txt`.
+All official Windows releases are built on GitHub Actions from pinned action commits and include GitHub Artifact Attestations (`actions/attest`) along with GitHub's per-asset SHA-256 digests.
 
 You can verify a downloaded release using the GitHub CLI:
 

@@ -1,18 +1,14 @@
 # Changelog
 
-## 0.85.1 — Unreleased
+## 1.0.0 — 2026-12-03 (AIBar for Windows)
 
-- Windows: build the CLI natively and ship the Qt desktop app as a tray app with a dropdown from the tray icon, tray notifications, per-user login startup, and the Windows 11 style.
-- Linux desktop and Windows: add a language setting (System, English, Korean) and translate the app, its notifications, and settings errors into Korean.
-- Linux desktop: hide pace by default; settings files that already store a pace choice keep it.
-- Windows: run the CLI with the UTF-8 code page so files under user names with non-ASCII characters open, and end provider helpers when the CLI exits or is stopped.
-- Windows: keep Claude's OAuth error when Auto has no supported fallback, and explain usage rate limits in the tray.
-- Windows: keep the default bundled CLI path portable when saving desktop settings.
-- Windows: fix a sign-out dialog layout loop when changing the desktop language.
+- Windows: build the CLI natively (`aibar-cli.exe`, using `WindowsCrypto` / `bcrypt.dll`) and ship the Qt 6 desktop app (`AIBar.exe`) with a per-user Inno Setup installer and portable ZIP.
+- Windows: add an always-on taskbar usage widget (mouse-wheel provider switching, dark/light taskbar theme sync, fullscreen auto-hide), Quick View dropdown, and floating pinned multi-provider HUD.
+- Windows: add in-app browser OAuth sign-in (Codex, Claude, OpenRouter), GitHub device-code flow (Copilot), and one-click `agy` / `gemini` CLI setup.
+- Windows: add native Windows toast notifications, login autostart, in-app GitHub update check, and Korean/English UI.
+- Windows: run the CLI with the UTF-8 code page so files under user names with non-ASCII characters open, and terminate spawned provider helpers when the CLI exits or hits a deadline.
 - Windows: start with seven providers, show additional integrations with **Show more providers**, and guide personal Gemini accounts to Antigravity.
-- Windows: switch providers directly from the taskbar widget and receive native Windows usage notifications.
-- Desktop: use the measured quota duration when a provider also supplies a generic quota label.
-- Desktop: show sign-in and sign-out results in the provider's own settings row, explain why the last shown provider can't be turned off, and translate the sign-out dialog buttons.
+- Desktop: use the measured quota duration when a provider also supplies a generic quota label, show sign-in/sign-out feedback in each provider row, and keep the bundled CLI path portable.
 
 ## 0.85.0 — 2026-11-21
 

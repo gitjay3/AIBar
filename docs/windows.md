@@ -31,10 +31,10 @@ powershell -ExecutionPolicy Bypass -File Scripts\windows\build.ps1 [-Configurati
 powershell -ExecutionPolicy Bypass -File Scripts\windows\package-desktop.ps1 [-QtDir <Qt>\6.12.1\msvc2022_64] [-SkipCli]
 
 # Same, plus .build\windows-dist\AIBar-<version>-windows-x64.zip and -setup.exe (requires Inno Setup 6)
-powershell -ExecutionPolicy Bypass -File Scripts\windows\package-desktop.ps1 -Version 0.85.1.3 -Archive -Installer
+powershell -ExecutionPolicy Bypass -File Scripts\windows\package-desktop.ps1 -Version 1.0.0 -Archive -Installer
 
 # Restamp VERSION in the already staged folder and build the ZIP and installer without rebuilding
-powershell -ExecutionPolicy Bypass -File Scripts\windows\package-desktop.ps1 -SkipBuild -Version 0.85.1.3 -Archive -Installer
+powershell -ExecutionPolicy Bypass -File Scripts\windows\package-desktop.ps1 -SkipBuild -Version 1.0.0 -Archive -Installer
 ```
 
 `-Version` defaults to `MARKETING_VERSION` from `version.env` and is written to `VERSION`; `AIBar.exe` and
@@ -45,7 +45,8 @@ powershell -ExecutionPolicy Bypass -File Scripts\windows\package-desktop.ps1 -Sk
 `build.ps1` stages the OS `winsqlite3.lib` as `sqlite3.lib`, uses LLVM's `lld-link` (`-Xswiftc -use-ld=lld`) when available on `PATH`, works around the MSVC STL / Clang version check, and
 embeds `Scripts\windows\codexbar.manifest`. That manifest sets the UTF-8 process code page; without it, the CRT
 and `-A` Win32 calls in `WindowsPOSIXCompat.swift` read UTF-8 paths in the legacy code page (for example CP949),
-and files under a user name with non-ASCII characters fail to open.
+and files under a user name with non-ASCII characters fail to open. On Windows, `Package.swift` uses
+`Sources/WindowsCrypto` (`bcrypt.dll`) instead of `swift-crypto` for SHA-256 and HMAC.
 
 The staged folder holds `AIBar.exe` (the tray app), `aibar-cli.exe`, the Qt runtime from `windeployqt`, the Swift
 runtime DLLs, `LICENSE`, and from `Scripts\windows` the `THIRD-PARTY-NOTICES.txt` file and `licenses\` (Qt's
@@ -55,23 +56,20 @@ LGPL-3.0/GPL-3.0 texts).
 
 `.github/workflows/release-windows.yml` (on `windows-2025`) builds and tests the package on every `windows-port` push
 that touches the app, CLI, packaging or the workflow, and keeps the staged folder as a 30-day artifact. A
-`windows-v<MARKETING_VERSION>.<N>` tag drafts a GitHub release: `N` starts at 1, increases for Windows-only rebuilds of
-the same app version, and restarts at 1 when `MARKETING_VERSION` changes. The prefix keeps these tags out of
-`release.yml`'s `v*` trigger. Rationale and next steps (signing, installer, WinGet) are in
+`windows-v<MARKETING_VERSION>` (or `windows-v<MARKETING_VERSION>.<N>` for Windows-only rebuilds) tag drafts a GitHub
+release. Rationale and next steps (signing, installer, WinGet) are in
 [windows-release-plan.md](windows-release-plan.md).
 
-1. Push `windows-port` and wait for its **Release Windows (build only)** run to pass (~20 minutes; the Swift CLI build
-   dominates). **Actions → Release Windows → Run workflow** builds any branch on demand.
-2. `git tag windows-v0.85.1.3 && git push origin windows-v0.85.1.3`. The tag run checks the tag against `version.env`,
+1. Push `windows-port` and wait for its **Release Windows (build only)** run to pass (~4–5 minutes with CLI cache; ~15 minutes on a cold Swift CLI build). **Actions → Release Windows → Run workflow** builds any branch on demand.
+2. `git tag windows-v1.0.0 && git push origin windows-v1.0.0`. The tag run checks the tag against `version.env`,
    downloads the package that successful run built for the same commit, stamps `VERSION`, builds the Inno Setup
    installer (`AIBar-<version>-windows-x64-setup.exe`) and portable ZIP, attests both files, and creates a **draft**
    release in about two minutes. Without such a run it builds the commit itself.
    GitHub shows each asset's SHA-256 next to it, so there is no separate checksum file.
 3. Download the draft's installer/ZIP, check them in Windows Sandbox, then publish the draft. Never reuse a tag; to fix
-   a release, tag the next `N`.
+   a release, tag the next version or revision `N`.
 
-The repository's default branch is `windows-port`, so the dispatch button exists; the upstream `CI`, `Release` and
-`Monitor Upstream Changes` workflows are disabled in the repository settings (`gh workflow enable` restores them).
+The repository's default branch is `windows-port`, and `release-windows.yml` is the only active workflow in `.github/workflows/` (unused upstream macOS/Linux workflows were removed).
 
 ## Behavior differences from Linux
 
@@ -80,9 +78,11 @@ The repository's default branch is `windows-port`, so the dispatch button exists
   on focus loss unless pinned. Quick View includes collapsible Credits / Extra usage details, and the pinned compact HUD
   supports top-edge dragging, prev/next & mouse-wheel provider switching, a multi-provider stack toggle (`▾`/`▴`), and
   explicit expand (`⤢`). `--settings`, `--quick-view` and the other launcher options work as on Linux.
+- Taskbar widget: `TaskbarWidget.qml` docks beside the Windows 11 system tray without stealing focus, supports mouse-wheel provider switching, matches the taskbar dark/light theme, and auto-hides in fullscreen apps.
 - Style: FluentWinUI3 (Linux keeps Fusion).
 - Login startup: the current user's `HKCU\...\CurrentVersion\Run` value `AIBar`.
-- Notifications: tray balloon/toast messages instead of the freedesktop service.
+- Notifications: native Windows toast notifications (`WindowsToast.cpp`) with tray message fallback instead of the freedesktop service.
+- Updates: in-app GitHub Releases update check (`DesktopController.cpp`) with direct browser download.
 - Sign in / Sign out: Codex (`auth.openai.com` loopback PKCE), Claude (`claude.ai` loopback PKCE), GitHub Copilot
   (OAuth device flow), and OpenRouter (loopback OAuth PKCE) sign in through the default browser directly from Settings
   without requiring external provider CLIs. Sign out removes saved local credentials in-app and is only shown when a

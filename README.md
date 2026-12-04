@@ -13,8 +13,13 @@
 </p>
 
 <p>
+  <a href="https://github.com/gitjay3/AIBar/releases/download/windows-v1.0.1/AIBar-1.0.1-windows-x64-setup.exe"><img src="docs/badges/download-windows-installer.svg" alt="Download for Windows (Installer)" height="32" /></a>&nbsp;
+  <a href="https://github.com/gitjay3/AIBar/releases/download/windows-v1.0.1/AIBar-1.0.1-windows-x64.zip"><img src="docs/badges/download-windows-portable.svg" alt="Download for Windows (Portable ZIP)" height="32" /></a>&nbsp;
+  <a href="./docs/windows.md"><img src="docs/badges/docs-en.svg" alt="Build Docs" height="32" /></a>
+</p>
+
+<p>
   <a href="https://github.com/gitjay3/AIBar/releases/latest"><img src="https://badgen.net/github/release/gitjay3/AIBar?icon=github&color=black" alt="Latest release" /></a>
-  <img src="https://badgen.net/badge/Windows/10%20%2F%2011%20x64/0078d4" alt="Windows 10/11 x64" />
   <a href="./LICENSE"><img src="https://badgen.net/badge/License/MIT/6e5aff" alt="MIT License" /></a>
 </p>
 

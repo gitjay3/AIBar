@@ -13,8 +13,13 @@
 </p>
 
 <p>
+  <a href="https://github.com/gitjay3/AIBar/releases/download/windows-v1.0.1/AIBar-1.0.1-windows-x64-setup.exe"><img src="docs/badges/download-windows-installer.svg" alt="Windows 설치 프로그램 다운로드" height="32" /></a>&nbsp;
+  <a href="https://github.com/gitjay3/AIBar/releases/download/windows-v1.0.1/AIBar-1.0.1-windows-x64.zip"><img src="docs/badges/download-windows-portable.svg" alt="Windows 포터블 ZIP 다운로드" height="32" /></a>&nbsp;
+  <a href="./docs/windows.md"><img src="docs/badges/docs-ko.svg" alt="빌드 문서" height="32" /></a>
+</p>
+
+<p>
   <a href="https://github.com/gitjay3/AIBar/releases/latest"><img src="https://badgen.net/github/release/gitjay3/AIBar?icon=github&color=black" alt="최신 릴리스" /></a>
-  <img src="https://badgen.net/badge/Windows/10%20%2F%2011%20x64/0078d4" alt="Windows 10/11 x64" />
   <a href="./LICENSE"><img src="https://badgen.net/badge/License/MIT/6e5aff" alt="MIT License" /></a>
 </p>
 
